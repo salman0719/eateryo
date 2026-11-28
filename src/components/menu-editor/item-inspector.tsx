@@ -197,7 +197,7 @@ export function ItemInspector({
         </button>
       </div>
 
-      <div className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+      <div data-inspector-body className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div className="grid gap-2">
           <CommitInput
             label="Item name"

@@ -375,8 +375,16 @@ export function MenuEditor({
     requestAnimationFrame(() => {
       requestAnimationFrame(() => {
         try {
-          if (isDesktop && target.getBoundingClientRect().top >= 0) return;
           const reduce = canMatch !== null && canMatch("(prefers-reduced-motion: reduce)").matches;
+          // Every dish opens at the top of its form: the scrollbox is
+          // reused across dishes, so without this it would sit wherever the
+          // last dish left it. Smooth, so it reads as a transition; typing
+          // never reaches here (the effect only runs when the picked dish
+          // changes).
+          target
+            .querySelector("[data-inspector-body]")
+            ?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+          if (isDesktop && target.getBoundingClientRect().top >= 0) return;
           target.scrollIntoView({
             behavior: reduce || isDesktop ? "auto" : "smooth",
             block: "start",
