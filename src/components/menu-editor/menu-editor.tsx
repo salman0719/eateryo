@@ -345,11 +345,19 @@ export function MenuEditor({
    */
   const inspectorRef = useRef<HTMLDivElement | null>(null);
   const prevInspectedItemId = useRef<string | null>(null);
+  // Dish-switch flash: one soft wash-plus-ring marks each dish switch — no
+  // lift, no repeat. The scroll below only runs on phones, but the flash
+  // fires everywhere. The overlay remounts per switch (keyed by tick) so it
+  // plays once without remounting the form and losing its local state.
+  // Typing never touches it: the tick only moves when the picked dish id
+  // changes.
+  const [dishFlashTick, setDishFlashTick] = useState(0);
   useEffect(() => {
     const current = selection.itemId;
     const opened = current !== null && current !== prevInspectedItemId.current;
     prevInspectedItemId.current = current;
     if (!opened) return;
+    setDishFlashTick((tick) => tick + 1);
     if (
       typeof window === "undefined" ||
       typeof window.matchMedia !== "function" ||
@@ -1302,7 +1310,14 @@ export function MenuEditor({
                 )}
               </div>
               {selectedItem && selectedCategory ? (
-                <div ref={inspectorRef} className="scroll-mt-2 lg:sticky lg:top-4">
+                <div ref={inspectorRef} className="relative scroll-mt-2 lg:sticky lg:top-4">
+                  {dishFlashTick > 0 && (
+                    <span
+                      key={dishFlashTick}
+                      aria-hidden="true"
+                      className="dish-flash pointer-events-none absolute inset-0 z-10 rounded-2xl"
+                    />
+                  )}
                   <ItemInspector
                     doc={doc}
                     categoryId={selectedCategory.id}
