@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon } from "@/components/ui/icons";
 import {
@@ -98,6 +98,15 @@ export function ItemInspector({
   onNext,
 }: ItemInspectorProps) {
   const needsReview = isItemFlagged(item);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+  // A dish is opened by selecting it or by adding it: put the caret in the
+  // name field either way, so naming it is the next keystroke. Runs per
+  // dish, never per keystroke — typing re-renders without touching focus.
+  // `preventScroll` leaves scrolling to the phone scroll-into-view in the
+  // editor, so the two never fight.
+  useEffect(() => {
+    nameRef.current?.focus({ preventScroll: true });
+  }, [item.id]);
   const [applyPick, setApplyPick] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickedTemplate = doc.modifierTemplates.find((template) => template.name === applyPick);
@@ -188,6 +197,7 @@ export function ItemInspector({
           <CommitInput
             label="Item name"
             value={item.name}
+            inputRef={nameRef}
             onCommit={(name) => patch({ name: name.trim() })}
           />
           <CommitNumber

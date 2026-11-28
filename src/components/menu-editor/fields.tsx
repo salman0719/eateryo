@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -25,6 +25,8 @@ interface CommitInputProps {
   inputClassName?: string;
   /** Keep the label for screen readers only, when the field is a heading. */
   hideLabel?: boolean;
+  /** Single-line inputs only: lets the owner move focus into the field. */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
 /** Shared text-field chrome, so dialogs outside CommitInput read as the same form. */
@@ -45,6 +47,7 @@ export function CommitInput({
   multiline,
   inputClassName,
   hideLabel = false,
+  inputRef,
 }: CommitInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +105,11 @@ export function CommitInput({
       <span className={hideLabel ? "sr-only" : "mb-1 block text-xs font-medium text-ink-500"}>
         {label}
       </span>
-      {multiline ? <textarea rows={2} {...shared} /> : <input type="text" {...shared} />}
+      {multiline ? (
+        <textarea rows={2} {...shared} />
+      ) : (
+        <input type="text" {...shared} ref={inputRef} />
+      )}
       {error && <span className="mt-0.5 block text-xs text-danger-700">{error}</span>}
     </label>
   );
