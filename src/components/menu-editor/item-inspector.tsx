@@ -153,13 +153,18 @@ export function ItemInspector({
   }
 
   return (
-    <div className="overflow-clip rounded-2xl border border-line-200 bg-surface-base">
-      {/* Sticky so the dish's name and its way out stay in view while a
-          long form scrolls under them. The card clips its own corners with
-          `overflow: clip` — unlike `hidden` it is not a scroll container,
-          so the sticky header keeps working — and the header paints square
-          into them instead of rounding a mismatched edge. */}
-      <div className="sticky top-0 z-10 flex items-start gap-2 border-b border-line-200 bg-linear-to-b from-accent-100 to-surface-base px-3 py-2.5">
+    <div className="overflow-clip rounded-2xl border border-line-200 bg-surface-base lg:flex lg:max-h-[calc(100vh_-_var(--app-bottom-bar-height)_-_1rem_-_3.625rem)] lg:flex-col">
+      {/* On a phone the page scrolls, so the header sticks to the viewport
+          and keeps the dish's name and its way out in view. On a wide
+          screen the form body scrolls inside the card instead — the header
+          is a static flex row above that scrollbox (`lg:static`), so it
+          can never detach over the form's scrollbar. The card's max height
+          also subtracts the header's own height (~3.625rem: two text lines
+          plus the vertical padding and border), so the header's space comes
+          out of the body's share and the whole box fits the viewport. The
+          card clips its own corners with `overflow: clip` and the header
+          paints square into them instead of rounding a mismatched edge. */}
+      <div className="sticky top-0 z-10 flex shrink-0 items-start gap-2 border-b border-line-200 bg-linear-to-b from-accent-100 to-surface-base px-3 py-2.5 lg:static lg:z-auto">
         {/* On a phone the inspector has replaced the list, so its way out is
             a back chevron and belongs on the leading edge — with a second
             Done beside Next in the footer, where the thumb is. Beside the
@@ -192,7 +197,7 @@ export function ItemInspector({
         </button>
       </div>
 
-      <div className="p-3">
+      <div className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
         <div className="grid gap-2">
           <CommitInput
             label="Item name"
@@ -547,7 +552,7 @@ export function ItemInspector({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-line-200 bg-surface-50 px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line-200 bg-surface-50 px-3 py-2">
         <button type="button" onClick={onDuplicate} className={smallButton}>
           Duplicate
         </button>

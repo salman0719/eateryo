@@ -338,11 +338,13 @@ export function MenuEditor({
   }
 
   /**
-   * Phones show the inspector in place of the list: tapping a dish deep in
-   * a long category would leave the new card below the fold, so its top is
+   * Bringing the picked dish into view runs only when the picked dish
+   * changes — typing in the form re-renders without touching the scroll.
+   * Phones show the inspector in place of the list, so its top is always
    * brought into view. Desktop keeps the list beside the card and never
-   * moves. Runs only when the picked dish changes — typing in the form
-   * re-renders without touching the scroll.
+   * moves while the card's header is already on screen; picking a dish
+   * from the bottom of a long category leaves the page scrolled past the
+   * card's top, so only then the card's top is brought into view.
    */
   const inspectorRef = useRef<HTMLDivElement | null>(null);
   const prevInspectedItemId = useRef<string | null>(null);
@@ -359,22 +361,30 @@ export function MenuEditor({
     prevInspectedItemId.current = current;
     if (!opened) return;
     setDishFlashTick((tick) => tick + 1);
-    if (
-      typeof window === "undefined" ||
-      typeof window.matchMedia !== "function" ||
-      window.matchMedia("(min-width: 1024px)").matches
-    ) {
-      return;
-    }
     const target = inspectorRef.current;
-    if (!target) return;
+    if (!target || typeof window === "undefined") return;
+    const canMatch = typeof window.matchMedia === "function" ? window.matchMedia : null;
+    const isDesktop = canMatch !== null && canMatch("(min-width: 1024px)").matches;
+    // Measure after the new card has painted: the effect fires on the
+    // selection change, but the card's height only settles on paint, and a
+    // rect taken too early can claim a below-fold header is visible.
+    // Desktop scrolls only when the header is actually above the fold — a
+    // visible header never moves the page — and jumps instantly, because a
+    // smooth animation up from the bottom of a 20-dish list reads as the
+    // box not sticking. Phones keep the smooth ride into the new card.
     requestAnimationFrame(() => {
-      try {
-        const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        target.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
-      } catch {
-        // Older browsers without scrollIntoView options — leave the scroll alone.
-      }
+      requestAnimationFrame(() => {
+        try {
+          if (isDesktop && target.getBoundingClientRect().top >= 0) return;
+          const reduce = canMatch !== null && canMatch("(prefers-reduced-motion: reduce)").matches;
+          target.scrollIntoView({
+            behavior: reduce || isDesktop ? "auto" : "smooth",
+            block: "start",
+          });
+        } catch {
+          // Older browsers without scrollIntoView options — leave the scroll alone.
+        }
+      });
     });
   }, [selection.itemId]);
 
@@ -1330,7 +1340,10 @@ export function MenuEditor({
                 )}
               </div>
               {selectedItem && selectedCategory ? (
-                <div ref={inspectorRef} className="relative scroll-mt-2 lg:sticky lg:top-4">
+                <div
+                  ref={inspectorRef}
+                  className="relative scroll-mt-2 lg:sticky lg:top-4 lg:self-start"
+                >
                   {dishFlashTick > 0 && (
                     <span
                       key={dishFlashTick}
