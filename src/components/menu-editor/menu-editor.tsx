@@ -38,6 +38,7 @@ import {
   type EditorSelection,
 } from "@/features/menu/editor-selection";
 import { flatSearchRows, searchMenu, type SearchResultRow } from "@/features/menu/search";
+import { CategoryDialog } from "./category-dialog";
 import { CategoryHeader } from "./category-header";
 import { CategoryPills, SearchResultsList } from "./category-pills";
 import { CategoryStrip } from "./category-strip";
@@ -442,10 +443,29 @@ export function MenuEditor({
     onChange(next);
   }
 
-  /** Add a category and open it straight away. */
+  // New categories are named in a dialog with explicit Create/Cancel, so
+  // backing out leaves no "New category" row behind. Both "+ Category"
+  // entries (the strip and the empty canvas) open it through this handler.
+  const [categoryDialogOpen, setCategoryDialog] = useState(false);
+
+  /** Open the new-category dialog instead of creating a row on the spot. */
   function handleAddCategory() {
-    const next = addCategory(doc, { name: "New category" });
+    setCategoryDialog(true);
+  }
+
+  /** Create the named category (with its cover, if one was staged) and open it straight away. */
+  function handleCreateCategory(input: {
+    name: string;
+    description: string;
+    cover: MenuCategory["cover"];
+  }) {
+    const next = addCategory(doc, {
+      name: input.name,
+      description: input.description,
+      cover: input.cover,
+    });
     const created = next.categories[next.categories.length - 1];
+    setCategoryDialog(false);
     if (created) applySelection({ categoryId: created.id, itemId: null });
     onChange(next);
   }
@@ -1561,6 +1581,14 @@ export function MenuEditor({
         <ModifiersPanel doc={doc} canManage={canManage} onChange={onChange} />
       )}
       {dialog}
+      {categoryDialogOpen && (
+        <CategoryDialog
+          doc={doc}
+          canUpload={canUploadItemImages}
+          onCreate={handleCreateCategory}
+          onClose={() => setCategoryDialog(false)}
+        />
+      )}
     </div>
   );
 }
