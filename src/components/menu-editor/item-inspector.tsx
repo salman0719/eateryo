@@ -193,28 +193,30 @@ export function ItemInspector({
       </div>
 
       <div className="p-3">
-        <div className="grid gap-2 sm:grid-cols-[1fr_100px_80px]">
+        <div className="grid gap-2">
           <CommitInput
             label="Item name"
             value={item.name}
             inputRef={nameRef}
             onCommit={(name) => patch({ name: name.trim() })}
           />
-          <CommitNumber
-            label="Price"
-            value={item.price}
-            placeholder={item.variants.length > 0 ? "Per size" : "Blank if unknown"}
-            onCommit={(price) =>
-              patch(!hasAnyPrice(item) && price !== null ? { price, reviewNotes: [] } : { price })
-            }
-          />
-          <CommitInput
-            label="Currency"
-            value={item.currency ?? ""}
-            validate={() => null}
-            placeholder="e.g. $"
-            onCommit={(currency) => patch({ currency: currency.trim() ? currency.trim() : null })}
-          />
+          <div className="grid gap-2 sm:grid-cols-[1fr_96px]">
+            <CommitNumber
+              label="Price"
+              value={item.price}
+              placeholder={item.variants.length > 0 ? "Per size" : "Blank if unknown"}
+              onCommit={(price) =>
+                patch(!hasAnyPrice(item) && price !== null ? { price, reviewNotes: [] } : { price })
+              }
+            />
+            <CommitInput
+              label="Currency"
+              value={item.currency ?? ""}
+              validate={() => null}
+              placeholder="e.g. $"
+              onCommit={(currency) => patch({ currency: currency.trim() ? currency.trim() : null })}
+            />
+          </div>
         </div>
 
         <div className="mt-3">
