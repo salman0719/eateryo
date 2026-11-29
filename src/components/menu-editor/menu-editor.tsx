@@ -285,25 +285,44 @@ export function MenuEditor({
   /** A tab names its category: clear the search so the tab shows it whole. */
   function handleCategorySelect(categoryId: string) {
     setQuery("");
-    applySelection(selectCategory(doc, categoryId));
+    const base = withoutPristine(doc);
+    if (base !== doc) onChange(base);
+    applySelection(selectCategory(base, categoryId));
   }
 
   /** A search result shows its dish in its own category, inspector and all. */
   function handleResultPick(row: SearchResultRow) {
     setQuery("");
-    applySelection(selectItem(doc, row.item.id));
+    const base = withoutPristine(doc);
+    if (base !== doc) onChange(base);
+    applySelection(selectItem(base, row.item.id));
+  }
+
+  /** The document without a still-untouched added dish, if one is open. */
+  function withoutPristine(base: MenuDocument): MenuDocument {
+    const pristine = pristineAddedRef.current;
+    if (!pristine) return base;
+    pristineAddedRef.current = null;
+    const category = base.categories.find((c) => c.id === pristine.categoryId);
+    if (!category || !category.items.some((i) => i.id === pristine.itemId)) return base;
+    return deleteItem(base, pristine.categoryId, pristine.itemId);
   }
 
   /**
    * Add a dish and select it, so naming it is the next keystroke instead of a
-   * scroll and a click.
+   * scroll and a click. The new row stays provisional until it is changed —
+   * navigating away untouched removes it again.
    */
   function handleAddItem(categoryId: string) {
-    const next = addItem(doc, categoryId, { name: "New item" });
+    const base = withoutPristine(doc);
+    const next = addItem(base, categoryId, { name: "New item" });
     const created = next.categories.find((c) => c.id === categoryId)?.items;
     const last = created?.[created.length - 1];
     onChange(next);
-    if (last) applySelection({ categoryId, itemId: last.id });
+    if (last) {
+      pristineAddedRef.current = { categoryId, itemId: last.id };
+      applySelection({ categoryId, itemId: last.id });
+    }
   }
 
   /** The category on the canvas, and what its band needs to say. */
@@ -327,6 +346,8 @@ export function MenuEditor({
 
   /** Close the inspector, leaving its category on the canvas. */
   function closeInspector() {
+    const base = withoutPristine(doc);
+    if (base !== doc) onChange(base);
     applySelection({ categoryId: selection.categoryId, itemId: null });
   }
 
@@ -334,6 +355,8 @@ export function MenuEditor({
   function nextDish() {
     if (!selectedCategory || !selectedItem) return;
     const nextId = adjacentItemId(doc, selectedCategory.id, selectedItem.id, 1);
+    const base = withoutPristine(doc);
+    if (base !== doc) onChange(base);
     if (nextId) applySelection({ categoryId: selectedCategory.id, itemId: nextId });
   }
 
@@ -348,6 +371,11 @@ export function MenuEditor({
    */
   const inspectorRef = useRef<HTMLDivElement | null>(null);
   const prevInspectedItemId = useRef<string | null>(null);
+  // A dish added with "+ Add item" is provisional until it is changed:
+  // leaving it untouched removes it again, so an accidental tap never
+  // litters the menu with "New item" rows. Any inspector edit clears the
+  // mark (see the inspector's wrapped callbacks below).
+  const pristineAddedRef = useRef<{ categoryId: string; itemId: string } | null>(null);
   // Dish-switch flash: one soft wash-plus-ring marks each dish switch — no
   // lift, no repeat. The scroll below only runs on phones, but the flash
   // fires everywhere. The overlay remounts per switch (keyed by tick) so it
@@ -628,6 +656,9 @@ export function MenuEditor({
 
   function handleBulkMove() {
     if (selected.length === 0 || !bulkTarget) return;
+    if (pristineAddedRef.current && selected.includes(pristineAddedRef.current.itemId)) {
+      pristineAddedRef.current = null;
+    }
     onChange(moveItemsToCategory(doc, selected, bulkTarget));
     setSelectedIds(new Set());
     setBulkTarget("");
@@ -636,6 +667,9 @@ export function MenuEditor({
   /** Delete every selected item behind one confirmation and one undo step. */
   async function handleBulkDelete() {
     if (selected.length === 0) return;
+    if (pristineAddedRef.current && selected.includes(pristineAddedRef.current.itemId)) {
+      pristineAddedRef.current = null;
+    }
     const count = selected.length;
     const ok = await confirm({
       message: `Delete ${count} selected ${count === 1 ? "item" : "items"}? You can undo this until your next change.`,
@@ -663,7 +697,17 @@ export function MenuEditor({
     () => ({
       select: (itemId) => {
         const live = liveRef.current;
-        const next = selectItem(live.doc, itemId);
+        const pristine = pristineAddedRef.current;
+        let base = live.doc;
+        if (pristine && pristine.itemId !== itemId) {
+          pristineAddedRef.current = null;
+          const category = base.categories.find((c) => c.id === pristine.categoryId);
+          if (category && category.items.some((i) => i.id === pristine.itemId)) {
+            base = deleteItem(base, pristine.categoryId, pristine.itemId);
+            live.onChange(base);
+          }
+        }
+        const next = selectItem(base, itemId);
         writeSelection(live.doc.id, next);
         setSelectionOverride({ key: live.selectionKey, value: next });
       },
@@ -1368,13 +1412,19 @@ export function MenuEditor({
                     position={selectedItemIndex + 1}
                     count={selectedCategory.items.length}
                     canUploadImage={canUploadItemImages}
-                    onChange={onChange}
-                    onAttachImage={(image) =>
-                      onChange(setItemImage(doc, selectedCategory.id, selectedItem.id, image))
-                    }
-                    onDuplicate={() =>
-                      onChange(duplicateItem(doc, selectedCategory.id, selectedItem.id))
-                    }
+                    onChange={(next) => {
+                      // Any edit keeps the dish: it is no longer untouched.
+                      pristineAddedRef.current = null;
+                      onChange(next);
+                    }}
+                    onAttachImage={(image) => {
+                      pristineAddedRef.current = null;
+                      onChange(setItemImage(doc, selectedCategory.id, selectedItem.id, image));
+                    }}
+                    onDuplicate={() => {
+                      pristineAddedRef.current = null;
+                      onChange(duplicateItem(doc, selectedCategory.id, selectedItem.id));
+                    }}
                     onDelete={() => void removeItem(selectedCategory.id, selectedItem)}
                     onDone={closeInspector}
                     onNext={nextDish}
