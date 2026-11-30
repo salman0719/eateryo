@@ -5,8 +5,8 @@ import { describe, expect, it } from "vitest";
 import { CategoryStrip } from "../src/components/menu-editor/category-strip";
 
 const tabs = [
-  { id: "c1", name: "Coffee", dishCount: 12 },
-  { id: "c2", name: "Food", dishCount: 7 },
+  { id: "c1", name: "Coffee", dishCount: 12, toCheck: 0 },
+  { id: "c2", name: "Food", dishCount: 7, toCheck: 2 },
 ];
 
 function render(overrides: { selectedId?: string | null; query?: string } = {}): string {
@@ -32,6 +32,11 @@ describe("CategoryStrip", () => {
     expect(html).toContain("Food");
     expect(html).toContain(">12<");
     expect(html).toContain(">7<");
+    // The bare number is a dish count, so the name it is announced with says so.
+    expect(html).toContain('aria-label="Coffee, 12 items"');
+    expect(html).toContain('aria-label="Food, 7 items, 2 items to check"');
+    // Only the flagged category carries the warning dot.
+    expect(html.match(/bg-warning-600/g)).toHaveLength(1);
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
     expect(html.indexOf("aria-current")).toBeLessThan(html.indexOf("Food"));
   });

@@ -91,6 +91,38 @@ body {
     outline: 3px solid var(--color-accent-700);
     outline-offset: 2px;
   }
+}
+
+/* Dish-switch flash: one soft wash-plus-ring that holds briefly, then fades
+   — no lift, no repeat. The previous ring-only version faded straight from
+   35% and the eye never caught it; this holds a soft tint plus a 3px ring
+   for the first third (~250ms) so the switch registers, then fades out.
+   Still far below the Attention pulse above (no scale, plays once). The
+   overlay remounts per dish switch so this replays without touching the
+   form inside. */
+@keyframes eateryo-dish-flash {
+  0% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-700) 55%, transparent);
+    background-color: color-mix(in srgb, var(--color-accent-700) 12%, transparent);
+  }
+  35% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent-700) 45%, transparent);
+    background-color: color-mix(in srgb, var(--color-accent-700) 10%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+    background-color: transparent;
+  }
+}
+
+.dish-flash {
+  animation: eateryo-dish-flash 0.75s ease-out 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dish-flash {
+    animation: none;
+  }
 } /* R0 mobile floor: 16px form text stops iOS focus-zoom; coarse-pointer
 targets get a 44px minimum so phone taps land; secondary copy never drops
 below 12px on phones (print keeps its 10px QR captions — this is screen-only). */

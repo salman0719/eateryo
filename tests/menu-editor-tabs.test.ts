@@ -46,7 +46,7 @@ describe("defaultEditorSubTab", () => {
 });
 
 describe("editorTabCounts", () => {
-  it("counts dishes, sets, and dishes asking for a look", () => {
+  it("counts dishes and dishes asking for a look", () => {
     let doc = createMenuDocument();
     doc.categories.push({
       id: "c1",
@@ -64,7 +64,7 @@ describe("editorTabCounts", () => {
     doc = addItem(doc, "c1", { name: "Market fish", price: null, unpricedAccepted: true });
     // Review notes always ask for a look, even with a price.
     doc = addItem(doc, "c1", { name: "Stew", price: 9, reviewNotes: ["check spelling"] });
-    expect(editorTabCounts(doc)).toEqual({ dishes: 4, toCheck: 2, sets: 0 });
+    expect(editorTabCounts(doc)).toEqual({ dishes: 4, toCheck: 2 });
   });
 });
 

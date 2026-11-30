@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ChevronLeftIcon } from "@/components/ui/icons";
 import {
@@ -98,6 +98,15 @@ export function ItemInspector({
   onNext,
 }: ItemInspectorProps) {
   const needsReview = isItemFlagged(item);
+  const nameRef = useRef<HTMLInputElement | null>(null);
+  // A dish is opened by selecting it or by adding it: put the caret in the
+  // name field either way, so naming it is the next keystroke. Runs per
+  // dish, never per keystroke — typing re-renders without touching focus.
+  // `preventScroll` leaves scrolling to the phone scroll-into-view in the
+  // editor, so the two never fight.
+  useEffect(() => {
+    nameRef.current?.focus({ preventScroll: true });
+  }, [item.id]);
   const [applyPick, setApplyPick] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickedTemplate = doc.modifierTemplates.find((template) => template.name === applyPick);
@@ -144,12 +153,18 @@ export function ItemInspector({
   }
 
   return (
-    <div className="rounded-2xl border border-line-200 bg-surface-base">
-      {/* Sticky so the dish's name and its way out stay in view while a
-          long form scrolls under them. The card itself cannot clip its
-          corners (`overflow-hidden` would trap this), so the header and
-          footer round their own edges. */}
-      <div className="sticky top-0 z-10 flex items-start gap-2 rounded-t-2xl border-b border-line-200 bg-linear-to-b from-accent-100 to-surface-base px-3 py-2.5">
+    <div className="overflow-clip rounded-2xl border border-line-200 bg-surface-base lg:flex lg:max-h-[calc(100vh_-_var(--app-bottom-bar-height)_-_1rem_-_3.625rem)] lg:flex-col">
+      {/* On a phone the page scrolls, so the header sticks to the viewport
+          and keeps the dish's name and its way out in view. On a wide
+          screen the form body scrolls inside the card instead — the header
+          is a static flex row above that scrollbox (`lg:static`), so it
+          can never detach over the form's scrollbar. The card's max height
+          also subtracts the header's own height (~3.625rem: two text lines
+          plus the vertical padding and border), so the header's space comes
+          out of the body's share and the whole box fits the viewport. The
+          card clips its own corners with `overflow: clip` and the header
+          paints square into them instead of rounding a mismatched edge. */}
+      <div className="sticky top-0 z-10 flex shrink-0 items-start gap-2 border-b border-line-200 bg-linear-to-b from-accent-100 to-surface-base px-3 py-2.5 lg:static lg:z-auto">
         {/* On a phone the inspector has replaced the list, so its way out is
             a back chevron and belongs on the leading edge — with a second
             Done beside Next in the footer, where the thumb is. Beside the
@@ -182,28 +197,31 @@ export function ItemInspector({
         </button>
       </div>
 
-      <div className="p-3">
-        <div className="grid gap-2 sm:grid-cols-[1fr_100px_80px]">
+      <div data-inspector-body className="p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <div className="grid gap-2">
           <CommitInput
             label="Item name"
             value={item.name}
+            inputRef={nameRef}
             onCommit={(name) => patch({ name: name.trim() })}
           />
-          <CommitNumber
-            label="Price"
-            value={item.price}
-            placeholder={item.variants.length > 0 ? "Per size" : "Blank if unknown"}
-            onCommit={(price) =>
-              patch(!hasAnyPrice(item) && price !== null ? { price, reviewNotes: [] } : { price })
-            }
-          />
-          <CommitInput
-            label="Currency"
-            value={item.currency ?? ""}
-            validate={() => null}
-            placeholder="e.g. $"
-            onCommit={(currency) => patch({ currency: currency.trim() ? currency.trim() : null })}
-          />
+          <div className="grid gap-2 sm:grid-cols-[1fr_96px]">
+            <CommitNumber
+              label="Price"
+              value={item.price}
+              placeholder={item.variants.length > 0 ? "Per size" : "Blank if unknown"}
+              onCommit={(price) =>
+                patch(!hasAnyPrice(item) && price !== null ? { price, reviewNotes: [] } : { price })
+              }
+            />
+            <CommitInput
+              label="Currency"
+              value={item.currency ?? ""}
+              validate={() => null}
+              placeholder="e.g. $"
+              onCommit={(currency) => patch({ currency: currency.trim() ? currency.trim() : null })}
+            />
+          </div>
         </div>
 
         <div className="mt-3">
@@ -534,7 +552,7 @@ export function ItemInspector({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-b-2xl border-t border-line-200 bg-surface-50 px-3 py-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-line-200 bg-surface-50 px-3 py-2">
         <button type="button" onClick={onDuplicate} className={smallButton}>
           Duplicate
         </button>

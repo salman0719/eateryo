@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -25,9 +25,12 @@ interface CommitInputProps {
   inputClassName?: string;
   /** Keep the label for screen readers only, when the field is a heading. */
   hideLabel?: boolean;
+  /** Single-line inputs only: lets the owner move focus into the field. */
+  inputRef?: Ref<HTMLInputElement>;
 }
 
-const baseInput =
+/** Shared text-field chrome, so dialogs outside CommitInput read as the same form. */
+export const fieldInputClassName =
   "w-full rounded-lg border border-line-300 bg-surface-base px-2.5 py-1.5 text-sm text-ink-900 " +
   // The browser's own placeholder is the field's text at half opacity (3.4:1);
   // name the faint-text tone instead so it clears 4.5:1 like every other label.
@@ -44,6 +47,7 @@ export function CommitInput({
   multiline,
   inputClassName,
   hideLabel = false,
+  inputRef,
 }: CommitInputProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +95,9 @@ export function CommitInput({
         (event.target as HTMLElement).blur();
       }
     },
-    className: [baseInput, error ? "border-danger-500" : "", inputClassName ?? ""].join(" "),
+    className: [fieldInputClassName, error ? "border-danger-500" : "", inputClassName ?? ""].join(
+      " "
+    ),
   };
 
   return (
@@ -99,7 +105,11 @@ export function CommitInput({
       <span className={hideLabel ? "sr-only" : "mb-1 block text-xs font-medium text-ink-500"}>
         {label}
       </span>
-      {multiline ? <textarea rows={2} {...shared} /> : <input type="text" {...shared} />}
+      {multiline ? (
+        <textarea rows={2} {...shared} />
+      ) : (
+        <input type="text" {...shared} ref={inputRef} />
+      )}
       {error && <span className="mt-0.5 block text-xs text-danger-700">{error}</span>}
     </label>
   );
@@ -243,7 +253,7 @@ export function CommitTags({
             setDraft("");
           }
         }}
-        className={baseInput}
+        className={fieldInputClassName}
       />
       {offered.length > 0 && (
         <div data-suggestion-row className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -350,7 +360,11 @@ export function CommitNumber({
             (event.target as HTMLElement).blur();
           }
         }}
-        className={[baseInput, error ? "border-danger-500" : "", inputClassName ?? ""].join(" ")}
+        className={[
+          fieldInputClassName,
+          error ? "border-danger-500" : "",
+          inputClassName ?? "",
+        ].join(" ")}
       />
       {error && <span className="mt-0.5 block text-xs text-danger-700">{error}</span>}
     </label>
