@@ -66,6 +66,20 @@ describe("ItemInspector", () => {
     expect(html).toContain("Edit labels");
   });
 
+  it("keeps the header out of the body scrollbox on wide screens", () => {
+    const html = render(0);
+    // The card caps itself to the viewport and stacks header / scrolling
+    // body / footer, so the body scrollbar starts after the header instead
+    // of running underneath it.
+    expect(html).toContain("lg:flex-col");
+    expect(html).toContain(
+      "lg:max-h-[calc(100vh_-_var(--app-bottom-bar-height)_-_1rem_-_3.625rem)]"
+    );
+    expect(html).toContain("lg:static");
+    expect(html).toContain("lg:flex-1");
+    expect(html).toContain("lg:overflow-y-auto");
+  });
+
   it("carries its own actions, including a way out and a way on", () => {
     const html = render(0);
     for (const label of ["Duplicate", "Delete", "Next dish", "Done"]) {

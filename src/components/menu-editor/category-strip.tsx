@@ -21,6 +21,12 @@ export interface CategoryTab {
   id: string;
   name: string;
   dishCount: number;
+  /**
+   * Dishes in this category asking for a look. The strip's "where" next to
+   * the tab's menu-wide "how many": a pill carrying flags shows a dot, so
+   * the owner scans the strip instead of opening every category.
+   */
+  toCheck: number;
 }
 
 export function CategoryStrip({
@@ -52,11 +58,20 @@ export function CategoryStrip({
       <ScrollArrowStrip as="nav" label="Categories">
         {tabs.map((tab) => {
           const selected = tab.id === selectedId;
+          const count = `${tab.dishCount} ${tab.dishCount === 1 ? "item" : "items"}`;
+          const check =
+            tab.toCheck > 0
+              ? `${tab.toCheck} ${tab.toCheck === 1 ? "item" : "items"} to check`
+              : null;
           return (
             <button
               key={tab.id}
               type="button"
               aria-current={selected ? "true" : undefined}
+              // The bare number beside the name would otherwise be read as
+              // part of it ("Coffee 12"), so the count names what it counts.
+              aria-label={`${tab.name || "Untitled category"}, ${count}${check ? `, ${check}` : ""}`}
+              title={check ?? count}
               onClick={() => onSelect(tab.id)}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
                 selected
@@ -65,6 +80,16 @@ export function CategoryStrip({
               }`}
             >
               <span className="max-w-40 truncate">{tab.name || "Untitled category"}</span>
+              {tab.toCheck > 0 && (
+                // A dot, not a second number: the dish-count badge already
+                // holds one, and the band on the canvas states this
+                // category's own "N to check" on arrival.
+                <span
+                  aria-hidden="true"
+                  title={check ?? undefined}
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning-600"
+                />
+              )}
               <span
                 className={`rounded-full px-1.5 text-[11px] tabular-nums ${
                   selected ? "bg-accent-800 text-on-accent" : "bg-surface-100 text-ink-500"

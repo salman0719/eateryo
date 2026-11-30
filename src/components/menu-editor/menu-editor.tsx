@@ -38,12 +38,14 @@ import {
   type EditorSelection,
 } from "@/features/menu/editor-selection";
 import { flatSearchRows, searchMenu, type SearchResultRow } from "@/features/menu/search";
+import { CategoryDialog } from "./category-dialog";
 import { CategoryHeader } from "./category-header";
 import { CategoryPills, SearchResultsList } from "./category-pills";
 import { CategoryStrip } from "./category-strip";
 import { DuplicateReview } from "./duplicate-review";
 import { describeExtractionSource } from "@/features/menu/source-label";
 import type { EditorMode } from "@/features/navigation/routes";
+import type { DinerTheme } from "@/features/diner-theme/schema";
 import {
   defaultEditorSubTab,
   editorTabCounts,
@@ -67,6 +69,7 @@ import {
   type DeleteUndo,
 } from "@/features/menu/undo";
 
+import { DinerThemeProvider } from "@/components/order/diner-theme";
 import { OrderPagePreview } from "@/components/order/order-page-preview";
 import { PhoneFrame } from "@/components/ui/phone-frame";
 import { PreviewBrandBar } from "./preview-brand-bar";
@@ -146,6 +149,11 @@ interface MenuEditorProps {
   restaurantLogo?: import("@/features/brand-assets/schema").BrandAssetImage | null;
   restaurantCover?: import("@/features/brand-assets/schema").BrandAssetImage | null;
   /**
+   * The café's diner look, worn live by the Preview tab — the same theme a
+   * table card shows. Null (or absent) renders the shipped Eucalyptus.
+   */
+  restaurantTheme?: DinerTheme | null;
+  /**
    * The café these assets belong to. Present when the menu lives in an
    * account café; absent for a browser-only menu, which has no café to
    * brand — the preview then shows no Change buttons.
@@ -186,6 +194,7 @@ export function MenuEditor({
   restaurantName = null,
   restaurantLogo = null,
   restaurantCover = null,
+  restaurantTheme = null,
   restaurantId = null,
   onBrandChanged,
   accountCheckFailed = false,
@@ -273,28 +282,71 @@ export function MenuEditor({
     setSelectionOverride({ key: selectionKey, value: next });
   }
 
+  // A dish added with "+ Add item" is provisional until it is changed:
+  // leaving it untouched removes it again, so an accidental tap never
+  // litters the menu with "New item" rows. Every discard/keep decision
+  // funnels through the helpers below so the call sites stay one-liners.
+  const pristineAddedRef = useRef<{ categoryId: string; itemId: string } | null>(null);
+
+  /** Mark the provisional dish as touched so navigation no longer removes it. */
+  function keepPristine() {
+    pristineAddedRef.current = null;
+  }
+
+  /** Keep the provisional dish when a bulk action touches it. */
+  function keepPristineIfAffected(ids: readonly string[]) {
+    if (pristineAddedRef.current && ids.includes(pristineAddedRef.current.itemId)) {
+      keepPristine();
+    }
+  }
+
+  /**
+   * The document without a still-untouched added dish, if one is open.
+   * `exceptItemId` keeps the dish when navigation lands back on itself.
+   */
+  function withoutPristine(base: MenuDocument, exceptItemId?: string): MenuDocument {
+    const pristine = pristineAddedRef.current;
+    if (!pristine || pristine.itemId === exceptItemId) return base;
+    pristineAddedRef.current = null;
+    const category = base.categories.find((c) => c.id === pristine.categoryId);
+    if (!category || !category.items.some((i) => i.id === pristine.itemId)) return base;
+    return deleteItem(base, pristine.categoryId, pristine.itemId);
+  }
+
+  /** Drop the untouched dish, persisting the removal; returns the doc to work from. */
+  function takeBaseDroppingPristine(): MenuDocument {
+    const base = withoutPristine(doc);
+    if (base !== doc) onChange(base);
+    return base;
+  }
+
   /** A tab names its category: clear the search so the tab shows it whole. */
   function handleCategorySelect(categoryId: string) {
     setQuery("");
-    applySelection(selectCategory(doc, categoryId));
+    applySelection(selectCategory(takeBaseDroppingPristine(), categoryId));
   }
 
   /** A search result shows its dish in its own category, inspector and all. */
   function handleResultPick(row: SearchResultRow) {
     setQuery("");
-    applySelection(selectItem(doc, row.item.id));
+    applySelection(selectItem(takeBaseDroppingPristine(), row.item.id));
   }
 
   /**
    * Add a dish and select it, so naming it is the next keystroke instead of a
-   * scroll and a click.
+   * scroll and a click. The new row stays provisional until it is changed —
+   * navigating away untouched removes it again.
    */
   function handleAddItem(categoryId: string) {
-    const next = addItem(doc, categoryId, { name: "New item" });
+    const base = takeBaseDroppingPristine();
+    const next = addItem(base, categoryId, { name: "New item" });
     const created = next.categories.find((c) => c.id === categoryId)?.items;
     const last = created?.[created.length - 1];
     onChange(next);
-    if (last) applySelection({ categoryId, itemId: last.id });
+    if (last) {
+      pristineAddedRef.current = { categoryId, itemId: last.id };
+      applySelection({ categoryId, itemId: last.id });
+    }
   }
 
   /** The category on the canvas, and what its band needs to say. */
@@ -318,6 +370,7 @@ export function MenuEditor({
 
   /** Close the inspector, leaving its category on the canvas. */
   function closeInspector() {
+    takeBaseDroppingPristine();
     applySelection({ categoryId: selection.categoryId, itemId: null });
   }
 
@@ -325,8 +378,68 @@ export function MenuEditor({
   function nextDish() {
     if (!selectedCategory || !selectedItem) return;
     const nextId = adjacentItemId(doc, selectedCategory.id, selectedItem.id, 1);
+    takeBaseDroppingPristine();
     if (nextId) applySelection({ categoryId: selectedCategory.id, itemId: nextId });
   }
+
+  /**
+   * Bringing the picked dish into view runs only when the picked dish
+   * changes — typing in the form re-renders without touching the scroll.
+   * Phones show the inspector in place of the list, so its top is always
+   * brought into view. Desktop keeps the list beside the card and never
+   * moves while the card's header is already on screen; picking a dish
+   * from the bottom of a long category leaves the page scrolled past the
+   * card's top, so only then the card's top is brought into view.
+   */
+  const inspectorRef = useRef<HTMLDivElement | null>(null);
+  const prevInspectedItemId = useRef<string | null>(null);
+  // Dish-switch flash: one soft wash-plus-ring marks each dish switch — no
+  // lift, no repeat. The scroll below only runs on phones, but the flash
+  // fires everywhere. The overlay remounts per switch (keyed by tick) so it
+  // plays once without remounting the form and losing its local state.
+  // Typing never touches it: the tick only moves when the picked dish id
+  // changes.
+  const [dishFlashTick, setDishFlashTick] = useState(0);
+  useEffect(() => {
+    const current = selection.itemId;
+    const opened = current !== null && current !== prevInspectedItemId.current;
+    prevInspectedItemId.current = current;
+    if (!opened) return;
+    setDishFlashTick((tick) => tick + 1);
+    const target = inspectorRef.current;
+    if (!target || typeof window === "undefined") return;
+    const canMatch = typeof window.matchMedia === "function" ? window.matchMedia : null;
+    const isDesktop = canMatch !== null && canMatch("(min-width: 1024px)").matches;
+    // Measure after the new card has painted: the effect fires on the
+    // selection change, but the card's height only settles on paint, and a
+    // rect taken too early can claim a below-fold header is visible.
+    // Desktop scrolls only when the header is actually above the fold — a
+    // visible header never moves the page — and jumps instantly, because a
+    // smooth animation up from the bottom of a 20-dish list reads as the
+    // box not sticking. Phones keep the smooth ride into the new card.
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        try {
+          const reduce = canMatch !== null && canMatch("(prefers-reduced-motion: reduce)").matches;
+          // Every dish opens at the top of its form: the scrollbox is
+          // reused across dishes, so without this it would sit wherever the
+          // last dish left it. Smooth, so it reads as a transition; typing
+          // never reaches here (the effect only runs when the picked dish
+          // changes).
+          target
+            .querySelector("[data-inspector-body]")
+            ?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+          if (isDesktop && target.getBoundingClientRect().top >= 0) return;
+          target.scrollIntoView({
+            behavior: reduce || isDesktop ? "auto" : "smooth",
+            block: "start",
+          });
+        } catch {
+          // Older browsers without scrollIntoView options — leave the scroll alone.
+        }
+      });
+    });
+  }, [selection.itemId]);
 
   // Duplicate review (flags only, never auto-deletes — see duplicates.ts).
   // Dismissals are remembered per document, in session state and localStorage.
@@ -393,10 +506,29 @@ export function MenuEditor({
     onChange(next);
   }
 
-  /** Add a category and open it straight away. */
+  // New categories are named in a dialog with explicit Create/Cancel, so
+  // backing out leaves no "New category" row behind. Both "+ Category"
+  // entries (the strip and the empty canvas) open it through this handler.
+  const [categoryDialogOpen, setCategoryDialog] = useState(false);
+
+  /** Open the new-category dialog instead of creating a row on the spot. */
   function handleAddCategory() {
-    const next = addCategory(doc, { name: "New category" });
+    setCategoryDialog(true);
+  }
+
+  /** Create the named category (with its cover, if one was staged) and open it straight away. */
+  function handleCreateCategory(input: {
+    name: string;
+    description: string;
+    cover: MenuCategory["cover"];
+  }) {
+    const next = addCategory(doc, {
+      name: input.name,
+      description: input.description,
+      cover: input.cover,
+    });
     const created = next.categories[next.categories.length - 1];
+    setCategoryDialog(false);
     if (created) applySelection({ categoryId: created.id, itemId: null });
     onChange(next);
   }
@@ -541,6 +673,7 @@ export function MenuEditor({
 
   function handleBulkMove() {
     if (selected.length === 0 || !bulkTarget) return;
+    keepPristineIfAffected(selected);
     onChange(moveItemsToCategory(doc, selected, bulkTarget));
     setSelectedIds(new Set());
     setBulkTarget("");
@@ -549,6 +682,7 @@ export function MenuEditor({
   /** Delete every selected item behind one confirmation and one undo step. */
   async function handleBulkDelete() {
     if (selected.length === 0) return;
+    keepPristineIfAffected(selected);
     const count = selected.length;
     const ok = await confirm({
       message: `Delete ${count} selected ${count === 1 ? "item" : "items"}? You can undo this until your next change.`,
@@ -576,7 +710,9 @@ export function MenuEditor({
     () => ({
       select: (itemId) => {
         const live = liveRef.current;
-        const next = selectItem(live.doc, itemId);
+        const base = withoutPristine(live.doc, itemId);
+        if (base !== live.doc) live.onChange(base);
+        const next = selectItem(base, itemId);
         writeSelection(live.doc.id, next);
         setSelectionOverride({ key: live.selectionKey, value: next });
       },
@@ -662,15 +798,19 @@ export function MenuEditor({
   // wide instead of a row above the work. Staff never saw the
   // Reorder/Add-on-sets buttons, so those tabs stay owner-only too.
   const tabCounts = editorTabCounts(doc);
-  const countPill = (count: number) => (
-    <span className="rounded-full bg-surface-100 px-1.5 text-[11px] font-semibold text-ink-600">
-      {count}
-    </span>
-  );
+  // The strip carries attention signals only ("1 to check"), never a bare
+  // measurement: "Categories 46" read as 46 categories. The menu's size is
+  // spelled out where there is room for nouns — the Categories panel's own
+  // line — in the same words the library card uses.
+  const categoryLabel = `${doc.categories.length} ${
+    doc.categories.length === 1 ? "category" : "categories"
+  }`;
+  const dishLabel = `${tabCounts.dishes} ${tabCounts.dishes === 1 ? "item" : "items"}`;
+  const menuSummary = `${categoryLabel} · ${dishLabel}`;
   const tabStrip = (
     <div
       data-print-hide
-      className="flex items-end justify-between gap-x-3 border-b border-line-200"
+      className="flex flex-col gap-y-1 border-b border-line-200 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-3"
     >
       <ScrollArrowStrip as="tablist" label="Menu sections">
         <EditorTab
@@ -682,15 +822,15 @@ export function MenuEditor({
           label="Categories"
           selected={mode === "edit" && subTab === "categories"}
           onSelect={() => goSubTab("categories")}
+          ariaLabel={`Categories, ${dishLabel} in ${categoryLabel}${
+            tabCounts.toCheck > 0 ? `, ${tabCounts.toCheck} to check` : ""
+          }`}
           badge={
-            <>
-              {countPill(tabCounts.dishes)}
-              {tabCounts.toCheck > 0 && (
-                <span className="rounded-full border border-warning-300 bg-warning-50 px-1.5 text-[11px] font-bold text-warning-900">
-                  {tabCounts.toCheck} to check
-                </span>
-              )}
-            </>
+            tabCounts.toCheck > 0 ? (
+              <span className="rounded-full border border-warning-300 bg-warning-50 px-1.5 text-[11px] font-bold text-warning-900">
+                {tabCounts.toCheck} to check
+              </span>
+            ) : undefined
           }
         />
         {canManage && (
@@ -710,11 +850,16 @@ export function MenuEditor({
             label="Add-on sets"
             selected={mode === "edit" && subTab === "addons"}
             onSelect={() => goSubTab("addons")}
-            badge={tabCounts.sets > 0 ? countPill(tabCounts.sets) : undefined}
           />
         )}
       </ScrollArrowStrip>
-      <div className="flex min-w-0 shrink-0 items-center gap-2 pb-1.5">
+      <div
+        className={
+          undoLabel
+            ? "flex min-w-0 items-center gap-2 pb-1.5 sm:ml-auto sm:shrink-0"
+            : "hidden min-w-0 items-center gap-2 pb-1.5 sm:ml-auto sm:flex sm:shrink-0"
+        }
+      >
         {undoLabel && (
           <button
             type="button"
@@ -778,13 +923,18 @@ export function MenuEditor({
               // track shrinks it on a narrow `lg`, and it never exceeds 420.
               widthClass="max-w-[420px]"
             >
-              <OrderPagePreview
-                doc={doc}
-                restaurantName={restaurantName}
-                restaurantLogo={restaurantLogo}
-                restaurantCover={restaurantCover}
-                draftAheadOfLive={needsPublish}
-              />
+              {/* The preview wears the café's diner look — the same theme a
+              table card shows — instead of always rendering the shipped
+              default. Eucalyptus (null) is today's look, unchanged. */}
+              <DinerThemeProvider theme={restaurantTheme}>
+                <OrderPagePreview
+                  doc={doc}
+                  restaurantName={restaurantName}
+                  restaurantLogo={restaurantLogo}
+                  restaurantCover={restaurantCover}
+                  draftAheadOfLive={needsPublish}
+                />
+              </DinerThemeProvider>
             </PhoneFrame>
           </div>
           {publishing && canManage && (
@@ -1001,58 +1151,69 @@ export function MenuEditor({
       {tabStrip}
       {subTab === "categories" ? (
         <>
-          <div className="rounded-2xl border border-line-200 bg-surface-base px-4 py-3 text-xs leading-5 text-ink-600">
-            {onStartPublish && accountCheckFailed ? (
-              <p>
-                We couldn&apos;t check your account just now, so publishing is paused.{" "}
-                {onRetryAccountCheck && (
+          <div className="-mt-2 -mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs leading-snug text-ink-600 sm:mt-0 sm:mb-0">
+            <div className="min-w-0 flex-1">
+              {onStartPublish && accountCheckFailed ? (
+                <p>
+                  We couldn&apos;t check your account just now, so publishing is paused.{" "}
+                  {onRetryAccountCheck && (
+                    <button
+                      type="button"
+                      onClick={onRetryAccountCheck}
+                      className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                    >
+                      Try again
+                    </button>
+                  )}
+                  {onRetryAccountCheck ? "." : null}
+                </p>
+              ) : onStartPublish && onServer === null ? (
+                <div role="status" aria-busy="true">
+                  <span className="sr-only">Checking where this menu is saved…</span>
+                  <Skeleton className="h-3 w-3/4" />
+                </div>
+              ) : onStartPublish && onServer === false ? (
+                <p>
+                  Once your menu is set,{" "}
                   <button
                     type="button"
-                    onClick={onRetryAccountCheck}
+                    onClick={onStartPublish}
                     className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
                   >
-                    Try again
+                    set up table ordering
+                  </button>{" "}
+                  — we create your café if you don&apos;t have one yet. Or{" "}
+                  <button
+                    type="button"
+                    onClick={() => changeMode("preview")}
+                    className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                  >
+                    preview the order page
                   </button>
-                )}
-                {onRetryAccountCheck ? "." : null}
-              </p>
-            ) : onStartPublish && onServer === null ? (
-              <div role="status" aria-busy="true">
-                <span className="sr-only">Checking where this menu is saved…</span>
-                <Skeleton className="h-3 w-3/4" />
-              </div>
-            ) : onStartPublish && onServer === false ? (
-              <p>
-                Once your menu is set,{" "}
-                <button
-                  type="button"
-                  onClick={onStartPublish}
-                  className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-                >
-                  set up table ordering
-                </button>{" "}
-                — we create your café if you don&apos;t have one yet. Or{" "}
-                <button
-                  type="button"
-                  onClick={() => changeMode("preview")}
-                  className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-                >
-                  preview the order page
-                </button>
-                .
-              </p>
-            ) : (
-              <p>
-                Once your menu is set,{" "}
-                <button
-                  type="button"
-                  onClick={() => changeMode("preview")}
-                  className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-                >
-                  go to Preview
-                </button>{" "}
-                to publish it for your tables.
-              </p>
+                  .
+                </p>
+              ) : (
+                <p>
+                  Once your menu is set,{" "}
+                  <button
+                    type="button"
+                    onClick={() => changeMode("preview")}
+                    className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                  >
+                    go to Preview
+                  </button>{" "}
+                  to publish it for your tables.
+                </p>
+              )}
+            </div>
+            {doc.categories.length > 0 && (
+              // From `lg` up it rides the hint's line for free. Below that the
+              // row is too narrow for both — measured: at 768 the counts take
+              // the hint from one line to two — so the narrower screens show
+              // the pills' own counts instead of buying a menu total with a
+              // line of height. The tab's accessible name still states the
+              // total at every width, screen readers included.
+              <p className="hidden shrink-0 text-ink-500 tabular-nums lg:block">{menuSummary}</p>
             )}
           </div>
           <DuplicateReview
@@ -1067,6 +1228,7 @@ export function MenuEditor({
                 id: category.id,
                 name: category.name,
                 dishCount: category.items.length,
+                toCheck: category.items.filter(isItemFlagged).length,
               }))}
               selectedId={selection.categoryId}
               onSelect={handleCategorySelect}
@@ -1125,7 +1287,7 @@ export function MenuEditor({
                   data-menu-section={selectedCategory.id}
                   id={`menu-section-${selectedCategory.id}`}
                   aria-label={`Category ${selectedCategory.name}`}
-                  className={`${selection.itemId ? "hidden lg:block " : ""}scroll-mt-4 rounded-2xl border border-line-200 bg-surface-base`}
+                  className={`${selection.itemId ? "hidden lg:block " : ""}scroll-mt-4 overflow-clip rounded-2xl border border-line-200 bg-surface-base`}
                 >
                   {/* One category on the canvas: its band holds the name, the
               count, and the one thing that acts on the category itself.
@@ -1134,11 +1296,11 @@ export function MenuEditor({
 
               It is sticky for the same reason the inspector's header is: a
               long category scrolls the section's name away, and the name is
-              the one fact the rows under it belong to. The section cannot
-              clip its corners (`overflow-hidden` would make it the sticky
-              containing block and the band would never leave the card), so
-              the band rounds its own top edge instead. */}
-                  <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-t-2xl border-b border-line-200 bg-linear-to-b from-accent-100 to-surface-base px-3 py-2">
+              the one fact the rows under it belong to. The section clips its
+              corners with `overflow: clip` — unlike `hidden` it is not a
+              scroll container, so the band still sticks — and the band
+              paints square into them instead of rounding a mismatched edge. */}
+                  <div className="sticky top-0 z-20 flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-line-200 bg-linear-to-b from-accent-100 to-surface-base px-3 py-2">
                     <h2 className="min-w-[9rem] flex-1 truncate px-1 text-base font-semibold text-ink-900">
                       {selectedCategory.name || "Untitled category"}
                     </h2>
@@ -1250,7 +1412,17 @@ export function MenuEditor({
                 )}
               </div>
               {selectedItem && selectedCategory ? (
-                <div className="lg:sticky lg:top-4">
+                <div
+                  ref={inspectorRef}
+                  className="relative scroll-mt-2 lg:sticky lg:top-4 lg:self-start"
+                >
+                  {dishFlashTick > 0 && (
+                    <span
+                      key={dishFlashTick}
+                      aria-hidden="true"
+                      className="dish-flash pointer-events-none absolute inset-0 z-10 rounded-2xl"
+                    />
+                  )}
                   <ItemInspector
                     doc={doc}
                     categoryId={selectedCategory.id}
@@ -1260,13 +1432,19 @@ export function MenuEditor({
                     position={selectedItemIndex + 1}
                     count={selectedCategory.items.length}
                     canUploadImage={canUploadItemImages}
-                    onChange={onChange}
-                    onAttachImage={(image) =>
-                      onChange(setItemImage(doc, selectedCategory.id, selectedItem.id, image))
-                    }
-                    onDuplicate={() =>
-                      onChange(duplicateItem(doc, selectedCategory.id, selectedItem.id))
-                    }
+                    onChange={(next) => {
+                      // Any edit keeps the dish: it is no longer untouched.
+                      keepPristine();
+                      onChange(next);
+                    }}
+                    onAttachImage={(image) => {
+                      keepPristine();
+                      onChange(setItemImage(doc, selectedCategory.id, selectedItem.id, image));
+                    }}
+                    onDuplicate={() => {
+                      keepPristine();
+                      onChange(duplicateItem(doc, selectedCategory.id, selectedItem.id));
+                    }}
                     onDelete={() => void removeItem(selectedCategory.id, selectedItem)}
                     onDone={closeInspector}
                     onNext={nextDish}
@@ -1494,6 +1672,14 @@ export function MenuEditor({
         <ModifiersPanel doc={doc} canManage={canManage} onChange={onChange} />
       )}
       {dialog}
+      {categoryDialogOpen && (
+        <CategoryDialog
+          doc={doc}
+          canUpload={canUploadItemImages}
+          onCreate={handleCreateCategory}
+          onClose={() => setCategoryDialog(false)}
+        />
+      )}
     </div>
   );
 }
@@ -1505,17 +1691,21 @@ function EditorTab({
   selected,
   onSelect,
   badge,
+  ariaLabel,
 }: {
   label: string;
   selected: boolean;
   onSelect: () => void;
   badge?: ReactNode;
+  /** Spelled out when the visible label plus a bare number would mislead. */
+  ariaLabel?: string;
 }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={selected}
+      aria-label={ariaLabel}
       onClick={onSelect}
       className={`shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
         selected

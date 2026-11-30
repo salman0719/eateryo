@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { flushSync } from "react-dom";
 
 import {
-  isCategoryNameTaken,
   renameCategory,
   setCategoryCover,
   setCategoryDescription,
@@ -16,7 +16,7 @@ import { SUPPORTED_IMAGE_MIME_TYPES } from "@/lib/image-constraints";
 
 import { ImageIcon } from "@/components/ui/icons";
 
-import { CommitInput } from "./fields";
+import { CategoryNameDescriptionFields, categoryNameProblem } from "./category-fields";
 
 /**
  * Step 4 of the redesign: the header card above one open category's rows.
@@ -58,6 +58,48 @@ export function CategoryHeader({
   const [coverState, setCoverState] = useState<CoverState>({ status: "idle" });
   const working = coverState.status === "working";
   const copy = itemImageCopy(category.cover);
+  // Drafts for the shared name/description fields: the document only ever
+  // holds valid data, so edits sit here until blur/Enter commits them (the
+  // same contract CommitInput used to provide). Drafts reset whenever a
+  // different category is selected.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [descriptionDraft, setDescriptionDraft] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+  // Reset drafts when a different category is selected (the documented
+  // render-time adjustment pattern: no effect, so no stale draft leaks
+  // across categories).
+  const [prevCategoryId, setPrevCategoryId] = useState(category.id);
+  if (prevCategoryId !== category.id) {
+    setPrevCategoryId(category.id);
+    setNameDraft(null);
+    setDescriptionDraft(null);
+    setNameError(null);
+  }
+
+  function commitName(raw: string) {
+    // Flush synchronously: a blur is almost always followed by a button click
+    // (same tick, batched by React). Without this, the click handler would
+    // close over pre-commit state and silently discard this edit.
+    flushSync(() => {
+      const problem = categoryNameProblem(doc, raw, category.id);
+      if (problem) {
+        setNameError(problem);
+        setNameDraft(null);
+        return;
+      }
+      setNameError(null);
+      setNameDraft(null);
+      const trimmed = raw.trim();
+      if (trimmed !== category.name) onChange(renameCategory(doc, category.id, trimmed));
+    });
+  }
+
+  function commitDescription(raw: string) {
+    flushSync(() => {
+      setDescriptionDraft(null);
+      if (raw !== category.description) onChange(setCategoryDescription(doc, category.id, raw));
+    });
+  }
 
   async function handleFile(file: File) {
     setCoverState({ status: "working", percent: 0 });
@@ -102,27 +144,34 @@ export function CategoryHeader({
             <ImageIcon size={22} />
           </span>
         )}
-        <div className="grid min-w-0 flex-1 gap-2">
-          <CommitInput
-            label={`Category ${category.sortOrder + 1} name`}
-            value={category.name}
-            validate={(name) =>
-              isCategoryNameTaken(doc, name, category.id)
-                ? `There is already a category called “${name.trim()}”.`
-                : null
+        <CategoryNameDescriptionFields
+          name={nameDraft ?? category.name}
+          description={descriptionDraft ?? category.description}
+          onNameChange={(value) => {
+            setNameDraft(value);
+            if (nameError) setNameError(null);
+          }}
+          onDescriptionChange={(value) => setDescriptionDraft(value)}
+          onNameBlur={() => commitName(nameDraft ?? category.name)}
+          onDescriptionBlur={() => commitDescription(descriptionDraft ?? category.description)}
+          onNameKeyDown={(event) => {
+            if (event.key === "Enter") (event.target as HTMLElement).blur();
+            if (event.key === "Escape") {
+              setNameDraft(null);
+              setNameError(null);
+              (event.target as HTMLElement).blur();
             }
-            onCommit={(name) => onChange(renameCategory(doc, category.id, name.trim()))}
-          />
-          <CommitInput
-            label="Description"
-            value={category.description}
-            validate={() => null}
-            placeholder="Shown under the heading on the diner page"
-            onCommit={(description) =>
-              onChange(setCategoryDescription(doc, category.id, description))
+          }}
+          onDescriptionKeyDown={(event) => {
+            if (event.key === "Enter") (event.target as HTMLElement).blur();
+            if (event.key === "Escape") {
+              setDescriptionDraft(null);
+              (event.target as HTMLElement).blur();
             }
-          />
-        </div>
+          }}
+          nameError={nameError}
+          nameLabel={`Category ${category.sortOrder + 1} name`}
+        />
       </div>
       {canUpload && (
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
