@@ -51,6 +51,8 @@ export function extractedMenuToDocument(
         options: item.options.map((o) =>
           menuOptionSchema.parse({
             name: o.name,
+            min: o.min ?? 0,
+            max: o.max ?? null,
             choices: o.choices.map((c) => ({ name: c.name, priceDelta: c.priceDelta ?? null })),
           })
         ),
