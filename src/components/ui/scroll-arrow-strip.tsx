@@ -88,9 +88,12 @@ export function ScrollArrowStrip({
   // scroll container's edge paints unreliably on some mobile browsers, while
   // a negative margin in ordinary block layout always paints. Other rows keep
   // the breathing room and no pull.
+  // A tablist whose last tab carries a badge also reserves trailing space: the
+  // forward arrow is an overlay, so without it a badge at the strip's end could
+  // never scroll clear of the arrow and stayed half-covered.
   const trackClass =
     "no-scrollbar flex overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 " +
-    (trackClassName ?? "items-center gap-1" + (as === "tablist" ? " -mb-px" : " py-0.5"));
+    (trackClassName ?? "items-center gap-1" + (as === "tablist" ? " -mb-px pe-10" : " py-0.5"));
 
   const track =
     as === "nav" ? (

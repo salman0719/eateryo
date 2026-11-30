@@ -36,20 +36,16 @@ export function defaultEditorSubTab(doc: Pick<MenuDocument, "categories">): Edit
   return dishes === 0 ? "settings" : "categories";
 }
 
-/** Badge numbers for the tab strip. */
+/** The numbers the Categories panel and its tab need. */
 export interface EditorTabCounts {
-  /** Every dish in the menu — the Categories badge. */
+  /** Every dish in the menu — the panel's summary line, not a tab badge. */
   dishes: number;
   /** Dishes asking for a look: review notes, or no honest price the owner never accepted. */
   toCheck: number;
-  /** Reusable add-on sets — the Add-on sets badge. */
-  sets: number;
 }
 
-/** Count the tab badges from the live document (cheap: one pass). */
-export function editorTabCounts(
-  doc: Pick<MenuDocument, "categories" | "modifierTemplates">
-): EditorTabCounts {
+/** Count them from the live document (cheap: one pass). */
+export function editorTabCounts(doc: Pick<MenuDocument, "categories">): EditorTabCounts {
   let dishes = 0;
   let toCheck = 0;
   for (const category of doc.categories) {
@@ -60,7 +56,7 @@ export function editorTabCounts(
       }
     }
   }
-  return { dishes, toCheck, sets: doc.modifierTemplates.length };
+  return { dishes, toCheck };
 }
 
 const STORAGE_PREFIX = "menu-editor-subtab:";

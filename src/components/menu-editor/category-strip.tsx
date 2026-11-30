@@ -52,11 +52,16 @@ export function CategoryStrip({
       <ScrollArrowStrip as="nav" label="Categories">
         {tabs.map((tab) => {
           const selected = tab.id === selectedId;
+          const count = `${tab.dishCount} ${tab.dishCount === 1 ? "item" : "items"}`;
           return (
             <button
               key={tab.id}
               type="button"
               aria-current={selected ? "true" : undefined}
+              // The bare number beside the name would otherwise be read as
+              // part of it ("Coffee 12"), so the count names what it counts.
+              aria-label={`${tab.name || "Untitled category"}, ${count}`}
+              title={count}
               onClick={() => onSelect(tab.id)}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
                 selected

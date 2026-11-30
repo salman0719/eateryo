@@ -32,6 +32,9 @@ describe("CategoryStrip", () => {
     expect(html).toContain("Food");
     expect(html).toContain(">12<");
     expect(html).toContain(">7<");
+    // The bare number is a dish count, so the name it is announced with says so.
+    expect(html).toContain('aria-label="Coffee, 12 items"');
+    expect(html).toContain('aria-label="Food, 7 items"');
     expect(html.match(/aria-current="true"/g)).toHaveLength(1);
     expect(html.indexOf("aria-current")).toBeLessThan(html.indexOf("Food"));
   });

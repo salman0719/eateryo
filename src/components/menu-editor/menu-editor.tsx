@@ -798,11 +798,15 @@ export function MenuEditor({
   // wide instead of a row above the work. Staff never saw the
   // Reorder/Add-on-sets buttons, so those tabs stay owner-only too.
   const tabCounts = editorTabCounts(doc);
-  const countPill = (count: number) => (
-    <span className="rounded-full bg-surface-100 px-1.5 text-[11px] font-semibold text-ink-600">
-      {count}
-    </span>
-  );
+  // The strip carries attention signals only ("1 to check"), never a bare
+  // measurement: "Categories 46" read as 46 categories. The menu's size is
+  // spelled out where there is room for nouns — the Categories panel's own
+  // line — in the same words the library card uses.
+  const categoryLabel = `${doc.categories.length} ${
+    doc.categories.length === 1 ? "category" : "categories"
+  }`;
+  const dishLabel = `${tabCounts.dishes} ${tabCounts.dishes === 1 ? "item" : "items"}`;
+  const menuSummary = `${categoryLabel} · ${dishLabel}`;
   const tabStrip = (
     <div
       data-print-hide
@@ -818,15 +822,15 @@ export function MenuEditor({
           label="Categories"
           selected={mode === "edit" && subTab === "categories"}
           onSelect={() => goSubTab("categories")}
+          ariaLabel={`Categories, ${dishLabel} in ${categoryLabel}${
+            tabCounts.toCheck > 0 ? `, ${tabCounts.toCheck} to check` : ""
+          }`}
           badge={
-            <>
-              {countPill(tabCounts.dishes)}
-              {tabCounts.toCheck > 0 && (
-                <span className="rounded-full border border-warning-300 bg-warning-50 px-1.5 text-[11px] font-bold text-warning-900">
-                  {tabCounts.toCheck} to check
-                </span>
-              )}
-            </>
+            tabCounts.toCheck > 0 ? (
+              <span className="rounded-full border border-warning-300 bg-warning-50 px-1.5 text-[11px] font-bold text-warning-900">
+                {tabCounts.toCheck} to check
+              </span>
+            ) : undefined
           }
         />
         {canManage && (
@@ -846,7 +850,6 @@ export function MenuEditor({
             label="Add-on sets"
             selected={mode === "edit" && subTab === "addons"}
             onSelect={() => goSubTab("addons")}
-            badge={tabCounts.sets > 0 ? countPill(tabCounts.sets) : undefined}
           />
         )}
       </ScrollArrowStrip>
@@ -1148,58 +1151,69 @@ export function MenuEditor({
       {tabStrip}
       {subTab === "categories" ? (
         <>
-          <div className="-mt-2 -mb-2 text-xs leading-snug text-ink-600 sm:mt-0 sm:mb-0">
-            {onStartPublish && accountCheckFailed ? (
-              <p>
-                We couldn&apos;t check your account just now, so publishing is paused.{" "}
-                {onRetryAccountCheck && (
+          <div className="-mt-2 -mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-xs leading-snug text-ink-600 sm:mt-0 sm:mb-0">
+            <div className="min-w-0 flex-1">
+              {onStartPublish && accountCheckFailed ? (
+                <p>
+                  We couldn&apos;t check your account just now, so publishing is paused.{" "}
+                  {onRetryAccountCheck && (
+                    <button
+                      type="button"
+                      onClick={onRetryAccountCheck}
+                      className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                    >
+                      Try again
+                    </button>
+                  )}
+                  {onRetryAccountCheck ? "." : null}
+                </p>
+              ) : onStartPublish && onServer === null ? (
+                <div role="status" aria-busy="true">
+                  <span className="sr-only">Checking where this menu is saved…</span>
+                  <Skeleton className="h-3 w-3/4" />
+                </div>
+              ) : onStartPublish && onServer === false ? (
+                <p>
+                  Once your menu is set,{" "}
                   <button
                     type="button"
-                    onClick={onRetryAccountCheck}
+                    onClick={onStartPublish}
                     className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
                   >
-                    Try again
+                    set up table ordering
+                  </button>{" "}
+                  — we create your café if you don&apos;t have one yet. Or{" "}
+                  <button
+                    type="button"
+                    onClick={() => changeMode("preview")}
+                    className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                  >
+                    preview the order page
                   </button>
-                )}
-                {onRetryAccountCheck ? "." : null}
-              </p>
-            ) : onStartPublish && onServer === null ? (
-              <div role="status" aria-busy="true">
-                <span className="sr-only">Checking where this menu is saved…</span>
-                <Skeleton className="h-3 w-3/4" />
-              </div>
-            ) : onStartPublish && onServer === false ? (
-              <p>
-                Once your menu is set,{" "}
-                <button
-                  type="button"
-                  onClick={onStartPublish}
-                  className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-                >
-                  set up table ordering
-                </button>{" "}
-                — we create your café if you don&apos;t have one yet. Or{" "}
-                <button
-                  type="button"
-                  onClick={() => changeMode("preview")}
-                  className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-                >
-                  preview the order page
-                </button>
-                .
-              </p>
-            ) : (
-              <p>
-                Once your menu is set,{" "}
-                <button
-                  type="button"
-                  onClick={() => changeMode("preview")}
-                  className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-                >
-                  go to Preview
-                </button>{" "}
-                to publish it for your tables.
-              </p>
+                  .
+                </p>
+              ) : (
+                <p>
+                  Once your menu is set,{" "}
+                  <button
+                    type="button"
+                    onClick={() => changeMode("preview")}
+                    className="font-medium text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                  >
+                    go to Preview
+                  </button>{" "}
+                  to publish it for your tables.
+                </p>
+              )}
+            </div>
+            {doc.categories.length > 0 && (
+              // From `lg` up it rides the hint's line for free. Below that the
+              // row is too narrow for both — measured: at 768 the counts take
+              // the hint from one line to two — so the narrower screens show
+              // the pills' own counts instead of buying a menu total with a
+              // line of height. The tab's accessible name still states the
+              // total at every width, screen readers included.
+              <p className="hidden shrink-0 text-ink-500 tabular-nums lg:block">{menuSummary}</p>
             )}
           </div>
           <DuplicateReview
@@ -1676,17 +1690,21 @@ function EditorTab({
   selected,
   onSelect,
   badge,
+  ariaLabel,
 }: {
   label: string;
   selected: boolean;
   onSelect: () => void;
   badge?: ReactNode;
+  /** Spelled out when the visible label plus a bare number would mislead. */
+  ariaLabel?: string;
 }) {
   return (
     <button
       type="button"
       role="tab"
       aria-selected={selected}
+      aria-label={ariaLabel}
       onClick={onSelect}
       className={`shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
         selected
