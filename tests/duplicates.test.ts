@@ -78,6 +78,35 @@ describe("findDuplicateGroups", () => {
     expect(groups[0].occurrences).toHaveLength(2);
   });
 
+  it("ignores one shared name at two different printed prices", () => {
+    let doc = createMenuDocument({ title: "Kebab" });
+    doc = addCategory(doc, { name: "Open Plate" });
+    doc = addCategory(doc, { name: "Skewers" });
+    const [plateId, skewerId] = doc.categories.map((c) => c.id);
+    doc = addItem(doc, plateId, { name: "Lamb", price: 19.9 });
+    doc = addItem(doc, skewerId, { name: "Lamb", price: 21.9 });
+    expect(findDuplicateGroups(doc)).toEqual([]);
+  });
+
+  it("still flags a priced copy next to an unpriced one", () => {
+    let doc = createMenuDocument({ title: "Kebab" });
+    doc = addCategory(doc, { name: "Mains" });
+    const mainsId = doc.categories[0].id;
+    doc = addItem(doc, mainsId, { name: "Lamb", price: 19.9 });
+    doc = addItem(doc, mainsId, { name: "Lamb", price: null });
+    expect(findDuplicateGroups(doc)).toHaveLength(1);
+  });
+
+  it("ignores a name group split across two prices even with an unpriced copy", () => {
+    let doc = createMenuDocument({ title: "Kebab" });
+    doc = addCategory(doc, { name: "Mains" });
+    const mainsId = doc.categories[0].id;
+    doc = addItem(doc, mainsId, { name: "Lamb", price: 19.9 });
+    doc = addItem(doc, mainsId, { name: "Lamb", price: 21.9 });
+    doc = addItem(doc, mainsId, { name: "Lamb", price: null });
+    expect(findDuplicateGroups(doc)).toEqual([]);
+  });
+
   it("collects flagged ids for row badges", () => {
     const { doc } = setupDuplicateMenu();
     const groups = findDuplicateGroups(doc);
