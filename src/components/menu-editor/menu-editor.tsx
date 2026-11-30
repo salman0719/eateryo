@@ -1228,6 +1228,7 @@ export function MenuEditor({
                 id: category.id,
                 name: category.name,
                 dishCount: category.items.length,
+                toCheck: category.items.filter(isItemFlagged).length,
               }))}
               selectedId={selection.categoryId}
               onSelect={handleCategorySelect}
