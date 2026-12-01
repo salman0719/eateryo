@@ -106,6 +106,14 @@ describe("extraction prompts", () => {
     expect(prompt).toContain("never use the raw");
   });
 
+  it("teaches the model that choice-of sections are option groups, not categories", () => {
+    const prompt = buildExtractionPrompt();
+    expect(prompt).toContain("offers a choice");
+    expect(prompt).toContain("do not emit it as a category");
+    expect(prompt).toContain("Choice of sauce");
+    expect(prompt).toContain("rather than guessing");
+  });
+
   it("repair prompt includes the issues and the previous output", () => {
     const prompt = buildRepairPrompt('{"bad": true}', ["categories: Required"]);
     expect(prompt).toContain("categories: Required");
