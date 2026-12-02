@@ -24,6 +24,10 @@ export const extractedOptionChoiceSchema = z.object({
 
 export const extractedOptionSchema = z.object({
   name: z.string().min(1),
+  // The model marks choose-one groups (pipe/slash lists, "choice of") with
+  // min 1 / max 1; omission keeps the old optional open-ended default.
+  min: z.number().int().min(0).default(0),
+  max: z.number().int().min(1).nullable().default(null),
   choices: z.array(extractedOptionChoiceSchema).default([]),
 });
 

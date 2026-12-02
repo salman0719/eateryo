@@ -99,6 +99,21 @@ describe("extraction prompts", () => {
     expect(prompt).toContain("each visible section heading still becomes its own");
   });
 
+  it("teaches the model that priced alternative lines are one choose-one item", () => {
+    const prompt = buildExtractionPrompt();
+    expect(prompt).toContain("ONE required option group");
+    expect(prompt).toContain("the price is paid once");
+    expect(prompt).toContain("never use the raw");
+  });
+
+  it("teaches the model that choice-of sections are option groups, not categories", () => {
+    const prompt = buildExtractionPrompt();
+    expect(prompt).toContain("offers a choice");
+    expect(prompt).toContain("do not emit it as a category");
+    expect(prompt).toContain("Choice of sauce");
+    expect(prompt).toContain("rather than guessing");
+  });
+
   it("repair prompt includes the issues and the previous output", () => {
     const prompt = buildRepairPrompt('{"bad": true}', ["categories: Required"]);
     expect(prompt).toContain("categories: Required");
