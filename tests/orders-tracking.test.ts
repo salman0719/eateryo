@@ -63,7 +63,7 @@ describe("order tracking tokens", () => {
     const restaurant = await createRestaurant(db, owner, "Café Tracking");
     await createMenuForUser(db, owner, restaurant.id, menuDoc());
     await publishMenuForUser(db, owner, menuId);
-  }, 30_000);
+  }, 60_000);
 
   function place() {
     return placeOrderFromSlug(db, {

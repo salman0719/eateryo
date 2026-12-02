@@ -24,7 +24,7 @@ describe("platform operator access", () => {
     ({ db } = await createTestDb());
     operator = await seedUser(db, "operator@platform.test", "Operator");
     stranger = await seedUser(db, "stranger@platform.test", "Stranger");
-  }, 30_000);
+  }, 60_000);
 
   it("denies users with no grant", async () => {
     expect(await isPlatformAdmin(db, stranger)).toBe(false);

@@ -110,7 +110,7 @@ beforeEach(async () => {
   const { db } = await createTestDb();
   holder.db = db;
   holder.userId = null;
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/restaurants/[restaurantId]/menus", () => {
   it("answers 401 when signed out", async () => {

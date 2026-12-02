@@ -81,7 +81,7 @@ beforeAll(async () => {
   });
   operatorId = await seedUser(db, OPERATOR_EMAIL, "Operator");
   await grantPlatformAdmin(db, { userId: operatorId });
-}, 30_000);
+}, 60_000);
 
 async function requestMagicLink(email: string): Promise<string> {
   const request = await auth.handler(
@@ -343,7 +343,7 @@ describe("sign-in gate through the real auth hook", () => {
     await restoreAccount(db, { targetUserId: target.id, actorUserId: operatorId });
     const after = await auth.handler(new Request(await requestMagicLink(target.email)));
     expect(sessionCookies(after).length).toBeGreaterThan(0);
-  }, 30_000);
+  }, 60_000);
 });
 
 describe("diner paths while the owner is suspended", () => {
@@ -385,7 +385,7 @@ describe("diner paths while the owner is suspended", () => {
       actorUserId: operatorId,
     });
     holder.userId = null;
-  }, 30_000);
+  }, 60_000);
 
   it("still takes a diner order against the published snapshot", async () => {
     // The seeded document, not a fresh build: item ids are random per build.

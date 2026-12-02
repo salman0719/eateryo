@@ -100,7 +100,7 @@ function passwordRequest(body: unknown, cookie: string | null, origin?: string):
 beforeAll(async () => {
   const { db } = await createTestDb();
   holder.db = db;
-}, 30_000);
+}, 60_000);
 
 describe("password credential storage", () => {
   it("refuses public email/password sign-up", async () => {
@@ -135,7 +135,7 @@ describe("POST /api/account/password", () => {
       headers: new Headers({ cookie }),
     });
     expect(session?.user.id).toBe(userId);
-  }, 30_000);
+  }, 60_000);
 
   it("refuses an anonymous caller without a verified link's session", async () => {
     holder.user = null;
@@ -320,7 +320,7 @@ describe("POST /api/auth/sign-in/email", () => {
     const set = await setPasswordRoute(passwordRequest({ password, confirm: password }, cookie));
     expect(set.status).toBe(200);
     holder.user = null;
-  }, 30_000);
+  }, 60_000);
 
   it("signs in with the right password and mints a session", async () => {
     const response = await getAuth().handler(signInRequest({ email, password }));

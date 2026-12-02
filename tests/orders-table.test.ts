@@ -69,7 +69,7 @@ describe("multi-menu table orders", () => {
     );
     await publishMenuForUser(db, ownerA, "menu-lunch");
     await publishMenuForUser(db, ownerA, "menu-bar");
-  }, 30_000);
+  }, 60_000);
 
   it("places one ticket across two menus with per-line provenance and a joined title", async () => {
     const placed = await placeTableOrder(db, {

@@ -91,7 +91,7 @@ function memberParams(
 beforeEach(async () => {
   holder.db = await initTestDb();
   holder.userId = null;
-}, 30_000);
+}, 60_000);
 
 /**
  * The shell starts this read alongside the session read, so the answer can

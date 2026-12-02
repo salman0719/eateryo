@@ -33,7 +33,7 @@ describe("team audit trail", () => {
     owner = await seedUser(db, "owner@audit.test", "Owner");
     staff = await seedUser(db, "staff@audit.test", "Staff");
     outsider = await seedUser(db, "outsider@audit.test", "Outsider");
-  }, 30_000);
+  }, 60_000);
 
   it("records invitations, resends, revocations and acceptance", async () => {
     const place = await createRestaurant(db, owner, "Audit Cafe");

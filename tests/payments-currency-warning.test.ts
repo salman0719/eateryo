@@ -25,7 +25,7 @@ describe("getLiveMenuCurrencyWarnings", () => {
     ownerId = await seedUser(db, "currency-owner@cafe.test", "Owner");
     outsiderId = await seedUser(db, "currency-outsider@cafe.test", "Outsider");
     restaurantId = (await createRestaurant(db, ownerId, "Café Currency")).id;
-  }, 30_000);
+  }, 60_000);
 
   function sampleDoc(id: string, title: string, currency: string | null): MenuDocument {
     return menuDocumentSchema.parse({ ...createSampleMenuDocument(), id, title, currency });

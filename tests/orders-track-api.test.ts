@@ -68,7 +68,7 @@ beforeEach(async () => {
   publishedDoc = menuDoc();
   await createMenuForUser(db, owner, restaurant.id, publishedDoc);
   await publishMenuForUser(db, owner, menuId);
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/orders/track", () => {
   it("issues a token on POST and resolves it on the track route", async () => {

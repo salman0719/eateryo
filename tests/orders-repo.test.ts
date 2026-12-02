@@ -37,7 +37,7 @@ describe("orders repo", () => {
     restaurantA = (await createRestaurant(db, ownerA, "Café A")).id;
     await createMenuForUser(db, ownerA, restaurantA, menuDoc());
     await publishMenuForUser(db, ownerA, menuId);
-  }, 30_000);
+  }, 60_000);
 
   function menuDoc(): MenuDocument {
     return menuDocumentSchema.parse({

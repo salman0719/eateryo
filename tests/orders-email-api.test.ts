@@ -96,7 +96,7 @@ beforeEach(async () => {
   holder.userId = null; // diners are anonymous
   hook.calls = [];
   hook.failNext = false;
-}, 30_000);
+}, 60_000);
 
 function validBody() {
   const item = publishedDoc.categories

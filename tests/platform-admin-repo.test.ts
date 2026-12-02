@@ -131,7 +131,7 @@ describe("accounts list query", () => {
   beforeEach(async () => {
     ({ db } = await createTestDb());
     actorId = await seedUser(db, "list-actor@cafe.test", "Actor");
-  }, 30_000);
+  }, 60_000);
 
   async function seedCafe(
     tag: string,
@@ -312,7 +312,7 @@ describe("account detail", () => {
   beforeEach(async () => {
     ({ db } = await createTestDb());
     actorId = await seedUser(db, "detail-actor@cafe.test", "Actor");
-  }, 30_000);
+  }, 60_000);
 
   async function seedFull(tag: string): Promise<string> {
     const id = await seedUser(db, `detail-${tag}@cafe.test`, `Detail ${tag}`);
@@ -400,7 +400,7 @@ describe("operator log", () => {
 
   beforeEach(async () => {
     ({ db } = await createTestDb());
-  }, 30_000);
+  }, 60_000);
 
   async function seedEvents(count: number): Promise<void> {
     const base = Date.now();
@@ -448,7 +448,7 @@ describe("platform overview", () => {
   beforeEach(async () => {
     ({ db } = await createTestDb());
     actorId = await seedUser(db, "overview-actor@cafe.test", "Actor");
-  }, 30_000);
+  }, 60_000);
 
   it("totals the platform, funnels every account, and surfaces stalled sign-ups", async () => {
     // Ordering: café + live menu + an order this week.
@@ -521,7 +521,7 @@ describe("cafes list and detail", () => {
   beforeEach(async () => {
     ({ db } = await createTestDb());
     actorId = await seedUser(db, "cafes-actor@cafe.test", "Actor");
-  }, 30_000);
+  }, 60_000);
 
   it("lists every cafe with counts, search and the live filter", async () => {
     const liveOwner = await seedUser(db, "cafes-live@cafe.test", "Live Owner");

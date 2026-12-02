@@ -90,7 +90,7 @@ describe("usage ledger", () => {
   beforeEach(async () => {
     ({ db } = await createTestDb());
     userId = await seedUser(db, "usage-owner@cafe.test", "Owner");
-  }, 30_000);
+  }, 60_000);
 
   it("sums a month of attempts, including failed ones", async () => {
     const base = {

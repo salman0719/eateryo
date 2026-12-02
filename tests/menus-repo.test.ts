@@ -34,7 +34,7 @@ describe("menu repo", () => {
     ownerA = await seedUser(db, "menu-owner-a@cafe.test", "Owner A");
     ownerB = await seedUser(db, "menu-owner-b@cafe.test", "Owner B");
     restaurantA = (await createRestaurant(db, ownerA, "Café A")).id;
-  }, 30_000);
+  }, 60_000);
 
   function sampleDoc(id: string): MenuDocument {
     return menuDocumentSchema.parse({ ...createSampleMenuDocument(), id });

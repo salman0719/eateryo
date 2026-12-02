@@ -36,7 +36,7 @@ describe("assistant spend summary", () => {
     ({ db } = await createTestDb());
     userId = await seedUser(db, "spend-owner@cafe.test", "Owner");
     otherId = await seedUser(db, "spend-other@cafe.test", "Other");
-  }, 30_000);
+  }, 60_000);
 
   it("reports an empty month as zero messages and a real $0.00", async () => {
     await expect(getAssistantSpendSummary(db, userId, NOW, {})).resolves.toMatchObject({

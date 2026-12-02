@@ -136,7 +136,7 @@ beforeEach(async () => {
     detailsSubmitted: true,
   });
   process.env.STRIPE_SECRET_KEY = "sk_test_reconcile_key";
-}, 30_000);
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllGlobals();

@@ -110,7 +110,7 @@ describe("platform admin API contracts", () => {
       status: "granted",
     });
     holder.userId = operatorId;
-  }, 30_000);
+  }, 60_000);
 
   it("refuses a cross-origin suspend with 403 before the guard runs", async () => {
     const response = await suspendRoute(

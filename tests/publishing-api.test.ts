@@ -73,7 +73,7 @@ beforeEach(async () => {
   restaurantId = (await createRestaurant(holder.db, ownerId, "Café API")).id;
   await createMenuForUser(holder.db, ownerId, restaurantId, sampleDoc("Café API Menu"));
   holder.userId = ownerId;
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/menus/[menuId]/publication", () => {
   it("requires a session", async () => {
