@@ -28,7 +28,42 @@ jobs:
       - run: npm run format:check
       - run: npm run theme:check
       - run: npm run typecheck
-      - run: npm run test
+
+  # The suite is the slow gate (575 s in the first run), so it runs as shards
+  # instead of one job. Vitest balances test *files* across shards, and every
+  # suite builds its own PGlite database, so a shard needs no shared state.
+  # The shard count is in two places on purpose: the matrix and the right-hand
+  # side of --shard. Update both together.
+  tests:
+    name: Tests (${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --shard=${{ matrix.shard }}/3
+
+  # Branch protection needs one required check that does not change when the
+  # shard count does, so this aggregates the matrix under a stable name.
+  tests-passed:
+    name: Tests
+    needs: tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every shard to have passed
+        run: |
+          if [ "${{ needs.tests.result }}" != "success" ]; then
+            echo "Test shards did not all pass: ${{ needs.tests.result }}"
+            exit 1
+          fi
 
   build:
     name: Build and secret scan
