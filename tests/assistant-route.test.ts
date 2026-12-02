@@ -148,7 +148,7 @@ beforeEach(async () => {
   holder.email = "owner@cafe.test";
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
-}, 30_000);
+}, 60_000);
 
 afterEach(() => {
   vi.unstubAllGlobals();

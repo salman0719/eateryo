@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { getDb } from "@/lib/db";
 import { listCafes, type CafeLiveFilter } from "@/features/platform/repo";
@@ -45,6 +46,10 @@ export default async function AdminCafesPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  // The build machine has no database, and these rows need one: render per
+  // request instead of prerendering.
+  await connection();
+
   const params = await searchParams;
   const q = params.q?.trim() ? params.q.trim() : undefined;
   const live: CafeLiveFilter = params.live && isLive(params.live) ? params.live : "all";

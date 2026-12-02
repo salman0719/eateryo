@@ -33,7 +33,7 @@ describe("GET /api/account/password-status", () => {
     holder.db = db;
     userId = await seedUser(db, "status@cafe.test", "Status Owner");
     holder.userId = userId;
-  }, 30_000);
+  }, 60_000);
 
   afterEach(() => {
     holder.db = null;

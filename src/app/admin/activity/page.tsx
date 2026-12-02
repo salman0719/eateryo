@@ -9,6 +9,7 @@
  */
 
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { getDb } from "@/lib/db";
 import { PLATFORM_EVENT_ACTIONS } from "@/lib/db/schema";
@@ -46,6 +47,10 @@ export default async function AdminActivityPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  // The build machine has no database, and these rows need one: render per
+  // request instead of prerendering.
+  await connection();
+
   const params = await searchParams;
   const action = params.action?.trim()
     ? (PLATFORM_EVENT_ACTIONS as readonly string[]).includes(params.action.trim())

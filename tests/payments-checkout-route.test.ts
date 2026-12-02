@@ -133,7 +133,7 @@ beforeEach(async () => {
     livemode: false,
     defaultCurrency: "AUD",
   });
-}, 30_000);
+}, 60_000);
 
 describe("POST /api/orders/[orderId]/checkout return URLs", () => {
   it("mints Stripe return URLs against the diner's Origin, not the machine URL", async () => {

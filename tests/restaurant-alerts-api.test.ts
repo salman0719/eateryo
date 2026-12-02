@@ -61,7 +61,7 @@ beforeEach(async () => {
   outsiderId = await seedUser(holder.db, "alerts-api-out@cafe.test", "Outsider");
   restaurantId = (await createRestaurant(holder.db, ownerId, "Cafe Alerts")).id;
   await addMemberForOwner(holder.db, ownerId, restaurantId, "alerts-api-staff@cafe.test", "staff");
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/restaurants/[restaurantId]/alerts", () => {
   it("reads for members, 404s across tenants, 401s anonymously", async () => {

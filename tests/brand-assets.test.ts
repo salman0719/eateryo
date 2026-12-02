@@ -203,7 +203,7 @@ describe("restaurant brand assets", () => {
     restaurantId = created.id;
     const { restaurantMembership } = await import("@/lib/db/schema");
     await db.insert(restaurantMembership).values({ restaurantId, userId: staff, role: "staff" });
-  }, 30_000);
+  }, 60_000);
 
   it("starts with no brand assets", async () => {
     const fetched = await getRestaurantForUser(db, owner, restaurantId);

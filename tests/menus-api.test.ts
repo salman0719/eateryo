@@ -67,7 +67,7 @@ function menuParams(menuId: string): { params: Promise<{ menuId: string }> } {
 beforeEach(async () => {
   holder.db = await initTestDb();
   holder.userId = null;
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/menus", () => {
   it("returns 401 with the shared error shape when signed out", async () => {

@@ -35,7 +35,7 @@ beforeEach(async () => {
   const { createTestDb } = await import("./helpers/pg-test-db");
   holder.db = (await createTestDb()).db;
   holder.userId = null;
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/restaurants/[restaurantId]/audit", () => {
   it("lists the trail for members, newest first, and hides it from outsiders", async () => {

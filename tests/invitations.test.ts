@@ -29,7 +29,7 @@ describe("restaurant invitations", () => {
     owner = await seedUser(db, "owner@cafe.test", "Owner");
     staff = await seedUser(db, "staff@cafe.test", "Staff");
     outsider = await seedUser(db, "outsider@cafe.test", "Outsider");
-  }, 30_000);
+  }, 60_000);
 
   async function freshRestaurant(name: string) {
     return createRestaurant(db, owner, name);

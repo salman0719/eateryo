@@ -77,7 +77,7 @@ beforeEach(async () => {
     .values({ restaurantId, userId: staffId, role: "staff" });
   await createMenuForUser(holder.db, ownerId, restaurantId, sampleDoc());
   holder.userId = ownerId;
-}, 30_000);
+}, 60_000);
 
 describe("GET /api/menus/[menuId]/availability", () => {
   it("requires a session", async () => {

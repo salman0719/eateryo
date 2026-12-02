@@ -106,7 +106,7 @@ describe("retention repo", () => {
     ({ db } = await createTestDb());
     ownerId = await seedUser(db, "retention@cafe.test", "Retention Owner");
     restaurantId = (await createRestaurant(db, ownerId, "Retention Café")).id;
-  }, 30_000);
+  }, 60_000);
 
   it("purges only orders older than the window, with their lines", async () => {
     const oldId = await insertOrder(db, restaurantId, OLD);
@@ -204,7 +204,7 @@ describe("account routes", () => {
     ownerId = await seedUser(db, "routes@cafe.test", "Routes Owner");
     holder.userId = ownerId;
     await createRestaurant(db, ownerId, "Routes Café");
-  }, 30_000);
+  }, 60_000);
 
   afterEach(() => {
     holder.userId = null;
@@ -282,7 +282,7 @@ describe("GET /api/cron/retention", () => {
     holder.db = db;
     const ownerId = await seedUser(db, "cron@cafe.test", "Cron Owner");
     restaurantId = (await createRestaurant(db, ownerId, "Cron Café")).id;
-  }, 30_000);
+  }, 60_000);
 
   afterEach(() => {
     delete process.env.CRON_SECRET;

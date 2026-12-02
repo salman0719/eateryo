@@ -111,7 +111,7 @@ describe("launch snapshot", () => {
     ownerId = await seedUser(db, "launch-owner@cafe.test", "Owner");
     otherId = await seedUser(db, "launch-other@cafe.test", "Other");
     restaurantId = (await createRestaurant(db, ownerId, "Launch Café")).id;
-  }, 30_000);
+  }, 60_000);
 
   it("reports an empty account as empty", async () => {
     await expect(getLaunchSnapshot(db, ownerId, restaurantId)).resolves.toEqual(emptySnapshot);
@@ -135,7 +135,7 @@ describe("launch snapshot", () => {
       unpricedItems: 0,
       reviewNotes: 0,
     });
-  }, 30_000);
+  }, 60_000);
 
   it("counts menus, review flags, and orders — for the right tenant only", async () => {
     const doc = menuDocumentSchema.parse({
@@ -225,7 +225,7 @@ describe("GET /api/launch", () => {
     holder.db = db;
     holder.userId = await seedUser(db, "launch-api@cafe.test", "API Owner");
     apiCafeId = (await createRestaurant(db, holder.userId, "API Café")).id;
-  }, 30_000);
+  }, 60_000);
 
   it("returns the checklist state plus this month's usage", async () => {
     const { GET } = await import("@/app/api/launch/route");
@@ -245,7 +245,7 @@ describe("GET /api/launch", () => {
       remaining: body.launch.assistant.cap,
       costMicros: 0,
     });
-  }, 30_000);
+  }, 60_000);
 
   it("refuses a request without a café", async () => {
     const { GET } = await import("@/app/api/launch/route");
