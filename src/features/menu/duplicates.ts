@@ -10,8 +10,9 @@
  * remembered per document in localStorage (a tiny pref, allowed by the
  * stack rules).
  *
- * Conservative by design: only exact normalised-name matches count, and
- * groups are ordered by first appearance in the document. Manual duplicates
+ * Conservative by design: only exact normalised-name matches count, priced
+ * offerings must agree (or be unpriced), and groups are ordered by first
+ * appearance in the document. Manual duplicates
  * created via `duplicateItem()` are suffixed "(copy)", so they are
  * intentionally not re-flagged.
  */
@@ -43,8 +44,24 @@ export function normalizeItemName(name: string): string {
 }
 
 /**
+ * Distinct non-null prices inside one name group, if any. A null price is
+ * "unknown" and stays compatible with everything; two different printed
+ * prices mean the menu distinguishes the dishes by price.
+ */
+function conflictingPrices(occurrences: DuplicateOccurrence[]): boolean {
+  const prices = new Set<number>();
+  for (const occ of occurrences) {
+    if (occ.item.price != null) prices.add(occ.item.price);
+  }
+  return prices.size > 1;
+}
+
+/**
  * Groups of two or more items sharing a normalised name, in order of first
- * appearance. Items with names that normalise to nothing are ignored.
+ * appearance. Items with names that normalise to nothing are ignored, as
+ * are name groups with conflicting printed prices: the same name at two
+ * different prices is a set of distinct offerings (e.g. two sizes or two
+ * preparations), not two copies of one dish.
  */
 export function findDuplicateGroups(doc: MenuDocument): DuplicateGroup[] {
   const groups = new Map<string, DuplicateGroup>();
@@ -62,7 +79,9 @@ export function findDuplicateGroups(doc: MenuDocument): DuplicateGroup[] {
       else groups.set(key, { key, displayName: item.name, occurrences: [occurrence] });
     }
   }
-  return [...groups.values()].filter((group) => group.occurrences.length > 1);
+  return [...groups.values()].filter(
+    (group) => group.occurrences.length > 1 && !conflictingPrices(group.occurrences)
+  );
 }
 
 /** Every item id inside any group — for flagging rows in the editor. */
