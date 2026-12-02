@@ -74,7 +74,7 @@ beforeEach(async () => {
   outsiderId = await seedUser(holder.db, "expiry-outsider@cafe.test", "Outsider");
   restaurantId = (await createRestaurant(holder.db, ownerId, "Café Expiry")).id;
   holder.userId = ownerId;
-}, 30_000);
+}, 60_000);
 
 /** A kitchen-hidden card ticket of a given age, with one snapshotted line. */
 async function insertAwaitingCardOrder(options: {

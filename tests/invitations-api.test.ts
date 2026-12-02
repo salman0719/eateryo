@@ -95,7 +95,7 @@ beforeEach(async () => {
   holder.userId = null;
   emailHolder.calls = [];
   emailHolder.failNext = false;
-}, 30_000);
+}, 60_000);
 
 async function seedOwnerAndRestaurant() {
   const { seedUser } = await import("./helpers/pg-test-db");

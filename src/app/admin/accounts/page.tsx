@@ -8,6 +8,7 @@
  */
 
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { getDb } from "@/lib/db";
 import { listAccounts } from "@/features/platform/repo";
@@ -77,6 +78,10 @@ export default async function AdminAccountsPage({
 }: {
   searchParams: Promise<SearchParams>;
 }) {
+  // The build machine has no database, and these rows need one: render per
+  // request instead of prerendering.
+  await connection();
+
   const params = await searchParams;
   const q = params.q?.trim() ? params.q.trim() : undefined;
   const filter: AdminAccountFilter =

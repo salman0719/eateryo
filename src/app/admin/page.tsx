@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { getDb } from "@/lib/db";
 import { getPlatformOverview, listAccounts, listPlatformEvents } from "@/features/platform/repo";
@@ -42,6 +43,10 @@ function accountName(name: string, email: string): string {
 }
 
 export default async function AdminOverviewPage() {
+  // The build machine has no database, and these rows need one: render per
+  // request instead of prerendering.
+  await connection();
+
   const db = getDb();
   const [overview, suspended, locked, resetRequired, signups, activity] = await Promise.all([
     getPlatformOverview(db),

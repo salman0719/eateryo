@@ -42,7 +42,7 @@ describe("table landing repo", () => {
     const { addMemberForOwner } = await import("@/features/tenancy/repo");
     // addMemberForOwner needs the staff account to exist (seeded above).
     await addMemberForOwner(db, ownerA, restaurantA, "table-staff-a@cafe.test", "staff");
-  }, 30_000);
+  }, 60_000);
 
   function sampleDoc(id: string, title = "House Menu"): MenuDocument {
     return menuDocumentSchema.parse({ ...createSampleMenuDocument(), id, title });

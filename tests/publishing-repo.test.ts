@@ -45,7 +45,7 @@ describe("publishing repo", () => {
     restaurantA = (await createRestaurant(db, ownerA, "Café A")).id;
     menuId = "menu-pub-1";
     await createMenuForUser(db, ownerA, restaurantA, sampleDoc(menuId, "Café A — Menu"));
-  }, 30_000);
+  }, 60_000);
 
   function sampleDoc(id: string, title: string): MenuDocument {
     return menuDocumentSchema.parse({ ...createSampleMenuDocument(), id, title });

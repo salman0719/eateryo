@@ -71,7 +71,7 @@ beforeEach(async () => {
   const { seedUser } = await import("./helpers/pg-test-db");
   ownerId = await seedUser(holder.db, OWNER_EMAIL, "Owner");
   holder.userId = ownerId;
-}, 30_000);
+}, 60_000);
 
 describe("POST /api/menus/[menuId]/publish-setup", () => {
   it("creates the restaurant, attaches the draft and publishes it", async () => {

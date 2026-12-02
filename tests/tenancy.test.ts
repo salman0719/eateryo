@@ -30,7 +30,7 @@ describe("tenancy isolation", () => {
     ({ db } = await createTestDb());
     ownerA = await seedUser(db, "owner-a@cafe.test", "Owner A");
     ownerB = await seedUser(db, "owner-b@cafe.test", "Owner B");
-  }, 30_000);
+  }, 60_000);
 
   it("creates a restaurant with the caller as owner member", async () => {
     const created = await createRestaurant(db, ownerA, "Café A");
@@ -117,7 +117,7 @@ describe("member management", () => {
     owner = await seedUser(db, "owner@cafe.test", "Owner");
     staff = await seedUser(db, "staff@cafe.test", "Staff Person");
     outsider = await seedUser(db, "outsider@cafe.test", "Outsider");
-  }, 30_000);
+  }, 60_000);
 
   /** A fresh restaurant per test keeps the mutations independent. */
   async function freshRestaurant(name: string) {

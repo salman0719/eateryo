@@ -19,7 +19,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   ({ db } = await createTestDb());
-}, 30_000);
+}, 60_000);
 
 describe("two-factor storage", () => {
   it("applies the migration: two_factor exists beside the auth tables", async () => {

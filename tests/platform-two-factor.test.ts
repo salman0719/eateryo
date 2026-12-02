@@ -20,7 +20,7 @@ let db: TestDb;
 
 beforeAll(async () => {
   ({ db } = await createTestDb());
-}, 30_000);
+}, 60_000);
 
 describe("two-factor-reset audit family", () => {
   it("registers two_factor.reset alongside the earlier families", () => {

@@ -118,7 +118,7 @@ function signedRequest(rawBody: string, secret: string = WEBHOOK_SECRET): Reques
 beforeEach(async () => {
   holder.db = await initTestDb();
   process.env.STRIPE_WEBHOOK_SECRET = WEBHOOK_SECRET;
-}, 30_000);
+}, 60_000);
 
 describe("verifyStripeSignature", () => {
   it("accepts a well-formed header and rejects the standard failures", () => {

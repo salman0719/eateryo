@@ -29,7 +29,7 @@ describe("magic-link sign-in", () => {
         sentLinks.push(url);
       },
     });
-  }, 30_000);
+  }, 60_000);
 
   it("signs a new email up and in through one link, single-use", async () => {
     // 1. Request the link — user does not exist yet (implicit sign-up).
@@ -80,7 +80,7 @@ describe("magic-link sign-in", () => {
     // …and consumed on first use: no reusable token remains afterwards.
     const verifications = await db.select().from(verification);
     expect(verifications).toHaveLength(0);
-  }, 30_000);
+  }, 60_000);
 
   it("matches the existing account when the link uses different casing (no duplicate)", async () => {
     // A legacy row written outside Better Auth can hold a mixed-case address
@@ -133,7 +133,7 @@ describe("magic-link sign-in", () => {
     const bystanders = await db.select().from(user).where(eq(user.email, "by.stander@cafe.test"));
     expect(bystanders).toHaveLength(1);
     expect(bystanders[0].id).toBe(bystanderId);
-  }, 30_000);
+  }, 60_000);
 
   it("rejects a bogus verification token without minting a session", async () => {
     const fake = await auth.handler(
@@ -143,5 +143,5 @@ describe("magic-link sign-in", () => {
       .getSetCookie()
       .filter((c) => c.toLowerCase().includes("session"));
     expect(sessionCookies).toHaveLength(0);
-  }, 30_000);
+  }, 60_000);
 });

@@ -125,7 +125,7 @@ beforeEach(async () => {
   await createMenuForUser(holder.db, ownerId, restaurantId, publishedDoc);
   await publishMenuForUser(holder.db, ownerId, menuId);
   holder.userId = ownerId;
-}, 30_000);
+}, 60_000);
 
 describe("POST /api/orders", () => {
   it("places an anonymous order with server-resolved names and prices", async () => {

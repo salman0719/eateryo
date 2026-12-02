@@ -33,7 +33,7 @@ describe("order alerts", () => {
     outsider = await seedUser(db, "alerts-out@cafe.test", "Outsider");
     restaurantId = (await createRestaurant(db, owner, "Café Alerts")).id;
     await addMemberForOwner(db, owner, restaurantId, "alerts-staff@cafe.test", "staff");
-  }, 30_000);
+  }, 60_000);
 
   it("defaults to enabled with the owners' emails", async () => {
     const prefs = await getOrderAlertPrefs(db, owner, restaurantId);

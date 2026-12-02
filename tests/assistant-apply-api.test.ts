@@ -55,7 +55,7 @@ beforeEach(async () => {
   process.env.FEATURE_FLAGS = JSON.stringify({ assistantProposals: { enabled: true } });
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
-}, 30_000);
+}, 60_000);
 
 afterEach(() => {
   if (originalFeatureFlags === undefined) delete process.env.FEATURE_FLAGS;

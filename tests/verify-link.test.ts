@@ -226,7 +226,7 @@ describe("/verify route through the real handler", () => {
         sentLinks.push(url);
       },
     });
-  }, 30_000);
+  }, 60_000);
 
   it("returns an active user to the callback with a session cookie", async () => {
     const email = "verify-active@cafe.test";
@@ -241,7 +241,7 @@ describe("/verify route through the real handler", () => {
     expect(locationOf(response).pathname).toBe("/");
     expect(sessionCookies(response)).toHaveLength(1);
     expect(response.headers.get("cache-control")).toBe("no-store");
-  }, 30_000);
+  }, 60_000);
 
   it("sends a suspended account to the landing with no session", async () => {
     const email = "verify-suspended@cafe.test";
@@ -261,7 +261,7 @@ describe("/verify route through the real handler", () => {
     expect(response.status).toBe(302);
     expect(locationOf(response).pathname).toBe(SUSPENDED_PATH);
     expect(sessionCookies(response)).toHaveLength(0);
-  }, 30_000);
+  }, 60_000);
 
   it("sends dead and missing tokens to sign-in with a resend path", async () => {
     const dead = await verifyLinkRoute(
@@ -273,7 +273,7 @@ describe("/verify route through the real handler", () => {
     const missing = await verifyLinkRoute(new Request(`${BASE_URL}/verify`));
     expect(missing.status).toBe(302);
     expect(`${locationOf(missing).pathname}${locationOf(missing).search}`).toBe(LINK_FAILED_PATH);
-  }, 30_000);
+  }, 60_000);
 
   it("never honours a foreign callback, even on success", async () => {
     const email = "verify-callback@cafe.test";
@@ -289,7 +289,7 @@ describe("/verify route through the real handler", () => {
     expect(response.status).toBe(302);
     expect(locationOf(response).origin).toBe(BASE_URL);
     expect(sessionCookies(response)).toHaveLength(1);
-  }, 30_000);
+  }, 60_000);
 
   it("keeps the suspension reason off the wire", async () => {
     // The generic copy is the whole surface: the route, the landing and

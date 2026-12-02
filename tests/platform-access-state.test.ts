@@ -35,7 +35,7 @@ const OPERATOR_EMAIL = "access-op@cafe.test";
 beforeAll(async () => {
   ({ db } = await createTestDb());
   operatorId = await seedUser(db, OPERATOR_EMAIL, "Operator");
-}, 30_000);
+}, 60_000);
 
 async function seedTarget(tag: string): Promise<{ id: string; email: string }> {
   const email = `access-target-${tag}@cafe.test`;

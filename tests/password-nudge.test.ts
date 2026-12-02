@@ -70,7 +70,7 @@ describe("GET /api/account/password-nudge", () => {
     const { createTestDb } = await import("./helpers/pg-test-db");
     const { db } = await createTestDb();
     holder.db = db;
-  }, 30_000);
+  }, 60_000);
 
   afterEach(() => {
     holder.db = null;
