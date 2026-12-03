@@ -17,7 +17,7 @@ import { useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 
 import { BrandLockup } from "@/components/ui/brand";
-import { PlateIcon, PlusIcon } from "@/components/ui/icons";
+import { CheckIcon, ChevronDownIcon, PlateIcon, PlusIcon } from "@/components/ui/icons";
 import { usePhoneScreenLayer } from "@/components/ui/phone-frame";
 import { ScrollArrowStrip } from "@/components/ui/scroll-arrow-strip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -451,7 +451,7 @@ function CategorySheetTrigger({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [open ]);
+  }, [open]);
 
   // On a real page the menu behind the sheet must not scroll with it.
   // Inside a frame there is nothing to lock: the sheet covers the frame.
@@ -490,8 +490,8 @@ function CategorySheetTrigger({
         </span>
         <span className="flex flex-none items-center gap-2 text-xs text-ink-500">
           {active?.count !== undefined && <span>{active.count} dishes</span>}
-          <span aria-hidden="true" className="text-base leading-none">
-            ⌄
+          <span aria-hidden="true" className="grid place-items-center">
+            <ChevronDownIcon size={16} />
           </span>
         </span>
       </button>
@@ -552,8 +552,11 @@ function CategorySheetTrigger({
                           )}
                         </span>
                         {isActive && (
-                          <span aria-hidden="true" className="font-bold text-accent-700">
-                            ✓
+                          <span
+                            aria-hidden="true"
+                            className="grid flex-none place-items-center text-accent-700"
+                          >
+                            <CheckIcon size={16} />
                           </span>
                         )}
                       </button>
@@ -892,7 +895,17 @@ export function OrderMenuSection({
         ? `Add ${item.name}`
         : `Add ${item.name} · ${formatPreviewPrice(livePrice, null, currency)}`;
     const photo = itemImageCopy(item.image);
-    return { soldOut, dietaryLabels, variantName, variant, price, picks, livePrice, addAccessibilityLabel, photo };
+    return {
+      soldOut,
+      dietaryLabels,
+      variantName,
+      variant,
+      price,
+      picks,
+      livePrice,
+      addAccessibilityLabel,
+      photo,
+    };
   }
   function renderAddControl(item: MenuItem) {
     const view = itemView(item);
@@ -940,7 +953,9 @@ export function OrderMenuSection({
           {item.variants.map((option) => (
             <option key={option.name} value={option.name}>
               {option.name}
-              {option.price !== null ? ` — ${formatPreviewPrice(option.price, null, currency)}` : ""}
+              {option.price !== null
+                ? ` — ${formatPreviewPrice(option.price, null, currency)}`
+                : ""}
             </option>
           ))}
         </select>
@@ -1013,7 +1028,7 @@ export function OrderMenuSection({
                 className={`flex items-center gap-3 px-5 py-3 ${view.soldOut ? "opacity-60" : ""}`}
               >
                 {!textFirst && (
-                  <div className="h-11 w-11 flex-none overflow-hidden rounded-xl bg-surface-100">
+                  <div className="h-11 w-11 flex-none self-start overflow-hidden rounded-xl bg-surface-100">
                     {view.photo ? (
                       // eslint-disable-next-line @next/next/no-img-element -- dish photo served straight from the CDN at its stored size; the optimizer must never touch it
                       <img
@@ -1037,7 +1052,9 @@ export function OrderMenuSection({
                 )}
                 <div className="min-w-0 flex-1">
                   <p className="flex items-center gap-2 font-medium text-ink-900">
-                    <span className="min-w-0 flex-1 truncate text-sm leading-snug">{item.name}</span>
+                    <span className="min-w-0 flex-1 truncate text-sm leading-snug">
+                      {item.name}
+                    </span>
                     {view.soldOut && (
                       <span className="shrink-0 rounded-full bg-surface-200 px-2 py-0.5 text-[11px] font-semibold text-ink-600">
                         Sold out
