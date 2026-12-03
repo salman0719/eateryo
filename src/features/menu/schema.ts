@@ -1,11 +1,11 @@
 /**
  * Canonical menu schema — the single source of truth for AI output,
- * UI state, stored records, and imported files (see PLAN.md §6).
+ * UI state, stored records, and imported files.
  *
  * Do NOT define competing menu types elsewhere; import from here
  * (or from `./types` for derived helper types).
  *
- * Honesty rules (PLAN.md §5B):
+ * Honesty rules:
  * - Missing prices, descriptions, dietary labels, or ingredients are
  *   `null`/empty — never invented.
  * - Uncertainty is recorded in `reviewNotes`, never silently resolved.

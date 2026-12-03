@@ -355,7 +355,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
   }
 
   /**
-   * Push a just-saved document to the account (Step 8). Returns false when
+   * Push a just-saved document to the account. Returns false when
    * the save stays in this browser — signed out, menu not added to the
    * account yet, or a conflict awaiting an explicit decision — in which
    * case the caller sets the status. Otherwise the save state is set here

@@ -1,7 +1,7 @@
 import { MENU_SLUG_PATTERN, SLUG_MAX_LENGTH } from "./schema";
 
 /**
- * Slug generation for public menu links (Step 9).
+ * Slug generation for public menu links.
  *
  * `slugifyMenuTitle` is deterministic and lossy on purpose: it turns a café's
  * name into a readable, link-safe address. It never invents words, and it

@@ -10,8 +10,8 @@ import { accessFromMembership, can, getMembershipAccess, type MembershipAccess }
 
 /**
  * Tenancy repository — every function is scoped by `userId` so a signed-in
- * user can only ever see or touch restaurants they hold a membership for
- * (PHASE-2.md §3.1). Mutations additionally require the `owner` role; a
+ * user can only ever see or touch restaurants they hold a membership for.
+ * Mutations additionally require the `owner` role; a
  * `staff` membership can read but never write. Never trust a client-supplied
  * owner id — callers pass the id from the verified session only.
  *

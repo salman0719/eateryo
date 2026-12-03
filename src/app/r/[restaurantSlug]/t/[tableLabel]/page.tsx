@@ -13,7 +13,7 @@ import { getRestaurantBySlug, listLandingMenus } from "@/features/tables/repo";
 import { getDb } from "@/lib/db";
 
 /**
- * Per-table landing (Steps 1–2): `/r/<restaurant>/t/<table>`.
+ * Per-table landing: `/r/<restaurant>/t/<table>`.
  *
  * One QR code per table resolves here — not to a single menu. The page
  * lists every live menu for the restaurant: open ones (publication live +

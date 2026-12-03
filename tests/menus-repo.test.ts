@@ -16,7 +16,7 @@ import { menuDocumentSchema, type MenuDocument } from "@/features/menu/schema";
 import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
 
 /**
- * Step 8 — server-backed menus. These run against the real generated DDL on
+ * Server-backed menus. These run against the real generated DDL on
  * PGlite, so they cover the same SQL Neon executes. The two acceptance
  * properties under test: (1) two editing browsers converge through the
  * updatedAt conflict check instead of silently overwriting each other, and

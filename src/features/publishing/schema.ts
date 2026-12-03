@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * Publishing contracts (Step 9), validated at every boundary like the rest
+ * Publishing contracts, validated at every boundary like the rest
  * of the app. This module stays client-safe (no Drizzle, no server imports).
  *
  * Publishing is no longer a page builder: it snapshots the menu so table

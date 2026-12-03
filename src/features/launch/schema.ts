@@ -1,5 +1,5 @@
 /**
- * Launch checklist data (Step 11). The client re-validates the payload with
+ * Launch checklist data. The client re-validates the payload with
  * the same schema the server builds, so a half-rendered checklist is
  * impossible.
  */

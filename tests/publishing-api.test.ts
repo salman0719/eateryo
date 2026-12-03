@@ -15,7 +15,7 @@ import { restaurantMembership } from "@/lib/db/schema";
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
- * HTTP-surface tests for Step 9 publishing (PGlite + real handlers, only the
+ * HTTP-surface tests for publishing (PGlite + real handlers, only the
  * session lookup stubbed). These pin the status codes the UI depends on:
  * 401 signed out, 404 for other tenants, 403 for staff, 400 for bad input,
  * and 409 for a taken slug. Publishing feeds table ordering only, so the

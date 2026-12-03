@@ -23,11 +23,11 @@ import { isMenuOpenAt } from "@/features/availability/open-at";
 
 /**
  * Server repository for the multi-menu table landing
- * (`/r/[restaurant]/t/[table]`, Steps 1–2).
+ * (`/r/[restaurant]/t/[table]`).
  *
  * One QR code per table resolves to the *restaurant*, and the diner sees
  * every currently-open menu — not one menu per code. "Open" means two
- * things at once: the menu is published and live (Step 9 snapshot), and
+ * things at once: the menu is published and live (published snapshot), and
  * its availability windows cover `now` (empty schedule = always open).
  *
  * Tenancy mirrors the menu repo: availability and slug writes are

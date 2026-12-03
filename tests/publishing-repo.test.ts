@@ -16,7 +16,7 @@ import { menuRevision, publishedMenu, restaurantMembership } from "@/lib/db/sche
 import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
 
 /**
- * Step 9 — publishing repository, against the real generated DDL on PGlite.
+ * Publishing repository, against the real generated DDL on PGlite.
  *
  * Publishing is not a page builder: it snapshots the menu so table ordering
  * can price it. The acceptance properties pinned here:

@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * "Changed on your other device" banner (PHASE-2.md §4 P2-3). Shown when a
+ * "Changed on your other device" banner. Shown when a
  * server push loses the updatedAt race: the editor keeps the user's edits in
  * this browser and asks for an explicit decision instead of silently
  * overwriting either side.

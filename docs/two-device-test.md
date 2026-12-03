@@ -1,7 +1,7 @@
 # Two-device test script
 
-The primary acceptance check for table ordering (Phase 2, I1), publishing
-(I3), and team invitations with staff roles. Run it against the deployed app
+The primary acceptance check for table ordering, publishing,
+and team invitations with staff roles. Run it against the deployed app
 before onboarding a café, and again after any change to ordering, publishing,
 auth, team access, or the DB schema. It takes about fifteen minutes.
 

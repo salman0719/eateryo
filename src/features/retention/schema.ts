@@ -1,5 +1,5 @@
 /**
- * Retention rules (Step 11). Orders are the only table that grows without a
+ * Retention rules. Orders are the only table that grows without a
  * natural end, so there is a purge with a configurable window (90 days by
  * default).
  *

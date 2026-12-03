@@ -1,5 +1,5 @@
 /**
- * Extraction usage + the free-launch cost brake (Step 11).
+ * Extraction usage + the free-launch cost brake.
  *
  * While the launch promotion makes everything free, nothing throttles spend
  * except these limits: a per-account monthly extraction cap for signed-in

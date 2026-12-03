@@ -1,5 +1,5 @@
 /**
- * Step 11 of the redesign: drop math for the Reorder tab (SPEC §4b/§8.11).
+ * Drop math for the Reorder tab.
  *
  * HTML5 drag-and-drop reports a dragged row and the row + edge it was
  * dropped on. This turns that into the post-removal insertion index the

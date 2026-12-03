@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
 /**
- * Security headers (Step 11). Deliberately narrow:
+ * Security headers. Deliberately narrow:
  *
  * - No `script-src` policy here. A correct script CSP for Next needs a
  *   per-request nonce (and a nonce forces dynamic rendering), which is a

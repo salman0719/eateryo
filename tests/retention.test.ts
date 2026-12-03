@@ -23,7 +23,7 @@ import {
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
- * Step 11 — retention, export, and deletion. These pin the promises the
+ * Retention, export, and deletion. These pin the promises the
  * privacy page makes: old orders disappear, an export contains only the
  * caller's data, and deleting an account removes what it created without
  * touching restaurants it only worked at.

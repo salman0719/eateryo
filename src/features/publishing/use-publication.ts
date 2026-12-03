@@ -61,7 +61,7 @@ export function usePublication(options: PublicationOptions) {
 
   const activeRestaurantId = active?.restaurantId ?? null;
 
-  // Publishing (Step 9): the open menu's public-link state, loaded on open
+  // Publishing: the open menu's public-link state, loaded on open
   // and refreshed whenever the preview is shown (that is when an owner looks
   // for "are my changes live?").
   const [publication, setPublication] = useState<PublicationStatus | null>(null);

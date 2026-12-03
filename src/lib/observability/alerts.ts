@@ -1,5 +1,5 @@
 /**
- * Operator alerts (Step 11): a production failure must reach us without a
+ * Operator alerts: a production failure must reach us without a
  * user report.
  *
  * Every alert is also a structured log line, so nothing is invisible when
