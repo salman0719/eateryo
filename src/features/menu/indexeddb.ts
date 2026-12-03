@@ -2,12 +2,17 @@
  * Native IndexedDB access for menus and image blobs. Browser-only — never
  * import from server code (there is no `indexedDB` in Node/edge runtimes).
  *
- * Database `ai-menu-digitizer`, version 3:
- * - `menus` (keyPath `id`): validated `MenuDocument` records.
+ * Database `ai-menu-digitizer`, version 4:
+ * - `menus` (keyPath `id`): validated `MenuDocument` records (account
+ *   caches; the signed-out library no longer reads this store).
  * - `images` (keyPath `menuId`): `{ menuId, blob, mimeType, updatedAt }`.
  * - `orders` (keyPath `id`): validated `Order` records (table orders).
  * - `menu_origins` (keyPath `menuId`): device-local ownership records
  *   (`DraftOrigin`) — which account a draft belongs to. Never synced.
+ * - `local_draft` (keyPath `slot`): the single signed-out draft. One fixed
+ *   record (`slot: "draft"`) holding a validated `MenuDocument` — every
+ *   signed-out extraction, import and blank overwrites it, so this browser
+ *   can never hold two anonymous drafts again.
  *
  * Upgrades create missing stores per version step so future versions can
  * extend the switch without breaking existing data.
@@ -19,12 +24,13 @@
  * stays as-is; only the object stores above evolve.
  */
 export const DB_NAME = "ai-menu-digitizer";
-export const DB_VERSION = 3;
+export const DB_VERSION = 4;
 
 export const MENUS_STORE = "menus";
 export const IMAGES_STORE = "images";
 export const ORDERS_STORE = "orders";
 export const ORIGINS_STORE = "menu_origins";
+export const LOCAL_DRAFT_STORE = "local_draft";
 
 export class IndexedDbUnavailableError extends Error {
   constructor(message = "This browser does not support IndexedDB, or it is disabled.") {
@@ -84,6 +90,9 @@ export function openDatabase(): Promise<IDBDatabase> {
         }
         if (!db.objectStoreNames.contains(ORIGINS_STORE)) {
           db.createObjectStore(ORIGINS_STORE, { keyPath: "menuId" });
+        }
+        if (!db.objectStoreNames.contains(LOCAL_DRAFT_STORE)) {
+          db.createObjectStore(LOCAL_DRAFT_STORE, { keyPath: "slot" });
         }
       };
       request.onsuccess = () => {
