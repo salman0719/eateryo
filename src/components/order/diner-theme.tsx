@@ -3,7 +3,14 @@
 import { createContext, useContext, type CSSProperties, type ReactNode } from "react";
 
 import { dinerThemeStyle, isDarkDinerPreset } from "@/features/diner-theme/presets";
-import { dinerThemePresetOf, type DinerTheme } from "@/features/diner-theme/schema";
+import {
+  dinerCategoryNavOf,
+  dinerDishLayoutOf,
+  dinerThemePresetOf,
+  type DinerCategoryNav,
+  type DinerDishLayout,
+  type DinerTheme,
+} from "@/features/diner-theme/schema";
 
 /**
  * The preset's `--color-*` overrides for this diner subtree. Portalled
@@ -17,6 +24,28 @@ const DinerThemeVarsContext = createContext<CSSProperties>({});
 
 export function useDinerThemeVars(): CSSProperties {
   return useContext(DinerThemeVarsContext);
+}
+
+export interface DinerLook {
+  categoryNav: DinerCategoryNav;
+  dishLayout: DinerDishLayout;
+}
+
+const DinerLookContext = createContext<DinerLook>({
+  categoryNav: "pills",
+  dishLayout: "carousel",
+});
+
+/**
+ * The restaurant's chosen category navigation + dish appearance for this
+ * diner subtree. `DinerThemeProvider` derives it from the stored look, so
+ * the live table page and every preview read the same answer with no prop
+ * drilling; an explicit `layout`/`variant` prop on a section still wins
+ * for one-off overrides. Outside a provider (legacy local order page)
+ * the shipped look stands in.
+ */
+export function useDinerLook(): DinerLook {
+  return useContext(DinerLookContext);
 }
 
 /**
@@ -37,14 +66,22 @@ export function DinerThemeProvider({
 }) {
   const preset = dinerThemePresetOf(theme);
   const style = dinerThemeStyle(preset) as CSSProperties;
+  const look: DinerLook = {
+    categoryNav: dinerCategoryNavOf(theme),
+    dishLayout: dinerDishLayoutOf(theme),
+  };
   return (
     <div
       data-diner-theme={preset}
       data-dark={isDarkDinerPreset(preset) ? "true" : "false"}
+      data-category-nav={look.categoryNav}
+      data-dish-layout={look.dishLayout}
       style={style}
       className={`w-full bg-background ${className}`.trim()}
     >
-      <DinerThemeVarsContext.Provider value={style}>{children}</DinerThemeVarsContext.Provider>
+      <DinerThemeVarsContext.Provider value={style}>
+        <DinerLookContext.Provider value={look}>{children}</DinerLookContext.Provider>
+      </DinerThemeVarsContext.Provider>
     </div>
   );
 }

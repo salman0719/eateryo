@@ -213,6 +213,7 @@ export function TableOrderTabs({
       result.categories.map((match) => ({
         id: `menu-${menu.menuId}-category-${match.category.id}`,
         label: scoped ? `${menuLabel(menu)} · ${match.category.name}` : match.category.name,
+        count: match.items.length,
       }))
     );
   }, [filtered]);
