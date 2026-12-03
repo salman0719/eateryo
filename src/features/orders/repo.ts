@@ -36,13 +36,13 @@ import {
 import { normalizeTableLabel } from "./table-links";
 
 /**
- * Server repository for table orders (Step 10).
+ * Server repository for table orders.
  *
  * The public path never trusts the client: a diner sends item ids, variants,
  * and quantities only. Names and prices are copied from the published
  * snapshot the diner actually saw, quantities are capped, and the total is
  * computed here in integer cents — `null` as soon as any line is unpriced
- * (Phase 1 honesty, never a partial sum).
+ * (never a partial sum).
  *
  * The staff path is tenancy-scoped: orders are readable and changeable only
  * by members of the restaurant that owns them, and another tenant's order is

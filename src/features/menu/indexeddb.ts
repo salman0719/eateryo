@@ -14,7 +14,7 @@
  */
 
 /**
- * The Phase 1 legacy name (the product is now Eateryo). Renaming the
+ * Legacy database name from before the Eateryo rename. Renaming the
  * database would orphan the data already stored in users' browsers, so it
  * stays as-is; only the object stores above evolve.
  */

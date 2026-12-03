@@ -17,7 +17,7 @@ import { publishBodySchema, type PublicationStatus } from "./schema";
 import { slugCandidates, slugifyMenuTitle } from "./slug";
 
 /**
- * Server repository for published menus (Step 9 — one-click publish).
+ * Server repository for published menus (one-click publish).
  *
  * Publishing is not a page builder. It snapshots the menu into a revision so
  * table ordering can price what a diner saw, and points the live pointer at
@@ -25,7 +25,7 @@ import { slugCandidates, slugifyMenuTitle } from "./slug";
  * (`/r/<restaurant>/t/<table>`), never through a browsable page: there is no
  * public menu URL, no theme, and no view counter here.
  *
- * Tenancy and roles mirror the menu repo exactly (PHASE-2.md §3.1): any
+ * Tenancy and roles mirror the menu repo exactly: any
  * member may read a menu's publication status, only the owner may publish or
  * unpublish. A menu that isn't the caller's is reported as `not_found`,
  * never `forbidden`, so ids cannot be probed.

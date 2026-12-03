@@ -84,7 +84,7 @@ export function tableOrderUrl(origin: string, menuId: string, tableLabel: string
 }
 
 /**
- * Multi-menu table landing (Steps 1–2): one QR per table resolves to the
+ * Multi-menu table landing: one QR per table resolves to the
  * restaurant, and the diner sees every currently-open menu there. The table
  * label is path-encoded so names like "Patio 2" survive the QR payload.
  */
@@ -101,7 +101,7 @@ export function restaurantTableUrl(
 }
 
 /**
- * Server-backed table link (Step 10): the published menu's own address, so a
+ * Server-backed table link: the published menu's own address, so a
  * QR code works on any phone instead of only the browser holding the menu.
  * The address is scoped to the café (`/r/<restaurant>/m/<menu>`), the same
  * shape the publish panel shares.

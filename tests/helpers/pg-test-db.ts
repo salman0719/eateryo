@@ -8,8 +8,8 @@ import { schema } from "@/lib/db/schema";
 /**
  * In-process Postgres (PGlite) with the real generated migrations applied.
  * Tests therefore exercise the actual DDL that will run on Neon, with zero
- * external services — the same reason Step 7 picked drizzle-kit generate
- * (offline) over a live DB.
+ * external services — which is why migrations are generated offline with
+ * drizzle-kit instead of against a live DB.
  */
 export async function createTestDb() {
   const client = new PGlite();

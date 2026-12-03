@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * The free-launch onboarding checklist (Step 11).
+ * The free-launch onboarding checklist.
  *
  * Signed out, it still shows the whole list — every step open, and no state
  * claimed about an account we have not read — with the sign-in prompt above

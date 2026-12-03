@@ -16,9 +16,9 @@ import { restaurantMembership } from "@/lib/db/schema";
 import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
 
 /**
- * First tenancy isolation tests (Step 7): two signed-in owners must never
+ * First tenancy isolation tests: two signed-in owners must never
  * see each other's restaurants, and only owners may mutate. Scope rules:
- * PHASE-2.md §3.1 — ids always come from the verified session, never from
+ * ids always come from the verified session, never from
  * the client.
  */
 describe("tenancy isolation", () => {
@@ -102,7 +102,7 @@ describe("tenancy isolation", () => {
 });
 
 /**
- * Member management (owner-only writes, PHASE-2.md §3.1): adding existing
+ * Member management (owner-only writes): adding existing
  * accounts by email, changing roles, removing members — and the invariant
  * that a restaurant never loses its last owner.
  */

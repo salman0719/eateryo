@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 /**
- * Same-origin guard for state-changing requests (Step 11 hardening).
+ * Same-origin guard for state-changing requests.
  *
  * Browsers enforce CORS on *reading* a response, but a cross-site `POST` with
  * a JSON or form body is still delivered and executed — so a page on another

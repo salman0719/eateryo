@@ -195,7 +195,7 @@ export function nextOrderStatus(status: OrderStatus): OrderStatus {
 }
 
 /**
- * The documented status rule (Step 10): orders move forward only —
+ * The documented status rule: orders move forward only —
  * new → preparing → served — with cancelling possible while the kitchen is
  * still working. A served order is final; nothing moves backwards or
  * resurrects a cancelled one.
