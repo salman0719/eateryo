@@ -25,9 +25,9 @@ import type { DinerTheme } from "@/features/diner-theme/schema";
  *    adapter (see `src/lib/auth/index.ts`) finds them without remapping.
  * 2. Tenancy tables for this product (`restaurant`, `restaurant_membership`).
  *    One owner/staff membership per (restaurant, user); diners never get
- *    accounts (PHASE-2.md §3.1, §3.6).
+ *    accounts — diners never get one.
  *
- * The local-first prototype (IndexedDB) does not use any of this — the
+ * Signed-out IndexedDB use does not touch any of this — the
  * server is an opt-in upgrade path, never a required one.
  */
 
@@ -41,7 +41,7 @@ export const user = pgTable("user", {
   email: text("email").notNull(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
-  /** Two-factor plugin flag (P1 storage only; enrolment ships in P6). */
+  /** Two-factor plugin flag (storage only; enrolment not built yet). */
   twoFactorEnabled: boolean("two_factor_enabled").notNull().default(false),
   /**
    * Password-nudge dismissal: set once when the account turns down the
@@ -142,7 +142,7 @@ export const passwordResetToken = pgTable(
 );
 
 /**
- * Better Auth `twoFactor` model (P1 — storage only, no behaviour).
+ * Better Auth `twoFactor` model (storage only, no behaviour).
  *
  * Shape confirmed against better-auth 1.7.10 (`two-factor/schema.ts`):
  * table `two_factor`, secret + user id indexed, `backupCodes` one JSON
@@ -502,7 +502,7 @@ export const restaurantAuditEvent = pgTable(
 );
 
 /**
- * A menu document owned by a restaurant (Step 8 — server-backed menus).
+ * A menu document owned by a restaurant (server-backed menus).
  * `doc` is the full canonical `MenuDocument` as jsonb, re-validated with
  * the same Zod schema on every read and write so a malformed row fails
  * loudly instead of rendering garbage (AGENTS.md, one canonical schema).
@@ -539,7 +539,7 @@ export const menu = pgTable(
 );
 
 /**
- * An immutable published snapshot of a menu (Step 9). Publishing copies the
+ * An immutable published snapshot of a menu. Publishing copies the
  * canonical document here, so a later edit never silently changes what a
  * diner's order is priced against — "publish changes" creates the next
  * revision and moves the live pointer. `sourceUpdatedAt` records the
@@ -573,7 +573,7 @@ export const menuRevision = pgTable(
 );
 
 /**
- * The live pointer for a menu (Step 9): whether table ordering offers it,
+ * The live pointer for a menu: whether table ordering offers it,
  * which revision it serves, and its address segment under the café.
  *
  * There is no public menu page to serve: diners arrive through a table card
@@ -618,14 +618,14 @@ export const publishedMenu = pgTable(
 );
 
 /**
- * A table order (Step 10 — ordering across devices).
+ * A table order (ordering across devices).
  *
  * `restaurant_id` scopes the order to a tenant; `menu_id` is nullable and
  * clears if the menu is deleted, while `menu_title`/`currency` and every line
  * keep a snapshot so order history survives menu edits and deletions. The
  * total is computed on the server only and stored in integer cents; it is
- * null as soon as any line has no price (Phase 1 honesty: never a partial
- * sum). Status is one of the Phase 1 set and only ever moves forward.
+ * null as soon as any line has no price (never a partial
+ * sum). Status is one of new / preparing / served / cancelled and only ever moves forward.
  */
 export const order = pgTable(
   "order",
@@ -708,7 +708,7 @@ export const orderLine = pgTable(
 );
 
 /**
- * One picked add-on on an order line (Step 10 + P1 option groups).
+ * One picked add-on on an order line.
  *
  * A snapshot like the line itself: group/choice names as the kitchen reads
  * them, and the server-resolved delta in cents (null when the menu showed
@@ -763,9 +763,9 @@ export const orderTracking = pgTable(
 );
 
 /**
- * Fixed-window counters for the anonymous order endpoint (Step 10).
+ * Fixed-window counters for the anonymous order endpoint.
  * `key` is a one-way hash of the caller's address plus the window minute, so
- * no raw IP is stored; rows are tiny and can be swept by age in Step 11.
+ * no raw IP is stored; rows are tiny and can be swept by age.
  */
 export const orderRateLimit = pgTable("order_rate_limit", {
   key: text("key").primaryKey(),
@@ -799,7 +799,7 @@ export const orderEmailLog = pgTable(
 );
 
 /**
- * One Gemini extraction, recorded for the free-launch cost brake (Step 11).
+ * One extraction, recorded for the free-launch cost brake.
  *
  * `user_id` is null for the anonymous local-first flow, which is instead
  * identified by `caller_hash` — a one-way hash of the caller's address, never

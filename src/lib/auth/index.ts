@@ -26,9 +26,9 @@ import {
   signInEmail,
 } from "./lockout";
 
-/** Magic links are single-use and expire fast (PHASE-2.md §3.6). */
+/** Magic links are single-use and expire fast. */
 const MAGIC_LINK_EXPIRES_IN_SECONDS = 5 * 60;
-/** Café owner laptops / staff-board devices should stay signed in (§3.6). */
+/** Café owner laptops / staff-board devices should stay signed in. */
 export const SESSION_EXPIRES_IN_SECONDS = 30 * 24 * 60 * 60;
 /** Rolling refresh: the 30-day window slides forward on daily use. */
 const SESSION_UPDATE_AGE_SECONDS = 24 * 60 * 60;
@@ -184,7 +184,7 @@ export interface CreateAuthOptions {
  * Better Auth instance factory. Password sign-in verifies from P3 against
  * the credentials stored from P2 (set after a verified link); public
  * sign-up stays disabled, so sign-in never mints an account and diners
- * never authenticate (PHASE-2.md §3.6). Bearer API keys for the (parked)
+ * never authenticate. Bearer API keys for the (parked)
  * B2B API are a separate plugin, deliberately not configured here yet.
  */
 export function createAuth(options: CreateAuthOptions) {

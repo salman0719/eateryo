@@ -20,7 +20,7 @@ import {
 import { addLine } from "@/features/orders/schema";
 
 /**
- * P1 option groups: the contract (required / one-vs-many / min-max) and
+ * Option groups: the contract (required / one-vs-many / min-max) and
  * the pure helpers every surface shares. Repeats are always rejected: the
  * picker toggles presence, so only an API client can send one.
  */

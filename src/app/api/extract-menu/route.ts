@@ -26,11 +26,11 @@ import { logEvent, requestIdFrom } from "@/lib/observability/log";
  * Failure: { error: { code, message } } — never provider internals,
  * credentials, or stack traces. Uploaded bytes are not stored server-side.
  *
- * Free-launch cost brake (Step 11): every attempt is written to
+ * Free-launch cost brake: every attempt is written to
  * `extraction_usage`, failed attempts included, because the provider bills for
  * both. A signed-in account is limited to its monthly cap; an anonymous caller
  * is limited per hour by a hash of its address. When the database is not
- * configured (the local-first prototype), bookkeeping is skipped rather than
+ * configured (local-only mode), bookkeeping is skipped rather than
  * breaking extraction — the skip is logged.
  */
 

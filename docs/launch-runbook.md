@@ -4,7 +4,7 @@ The launch is advertised as **free while it lasts**, with no payment step
 anywhere: no checkout, no payment link, no plan, nothing to cancel. Everything
 below exists so that promise can be made honestly and operated.
 
-Step 11's done-when: a real café goes image → live URL → first order using only
+Done when: a real café goes image → live URL → first order using only
 the packaged checklist, and a production failure reaches us without a user
 report.
 
@@ -119,7 +119,7 @@ launch must not be advertised until it is fixed.
 ## 5. Known gaps at the time of writing
 
 - **Error tracking vendor**: alert emails and structured logs are live; the
-  Sentry project from PHASE-2 §7 does not exist yet, so there is no third-party
+  Sentry project does not exist yet, so there is no third-party
   error dashboard. Add the DSN and SDK before scaling the promotion.
 - **Sending domain**: verified — sign-in mail sends from
   `notifications@send.eateryo.com`. If sign-in mail ever fails, check that

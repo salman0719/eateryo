@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Diner-facing option-group picker (P1: sauces, toppings, add-ons).
+ * Diner-facing option-group picker (sauces, toppings, add-ons).
  *
  * One component for every order surface: the diner page, the multi-menu
  * landing, and the owner preview all share `OrderMenuSection`, so they share

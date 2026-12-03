@@ -2,8 +2,8 @@
 
 /**
  * The Orders tab picks its source from the session: signed in, the server
- * board (Step 10) so orders from other devices arrive live; signed out, the
- * Phase 1 local queue in IndexedDB. Both advance statuses in the same
+ * board so orders from other devices arrive live; signed out, the
+ * local queue in IndexedDB. Both advance statuses in the same
  * direction (new → preparing → served), cancelling is explicit, and nothing
  * is ever auto-deleted.
  */
@@ -29,7 +29,7 @@ const REFRESH_MS = 5000;
 
 /**
  * Signed in: the server board, where a phone's order shows up in seconds.
- * Signed out: the local queue, unchanged from Phase 1.
+ * Signed out: the local queue, which lives only in this browser.
  */
 export function OrdersBoard() {
   const { data: session, isPending } = authClient.useSession();

@@ -112,7 +112,7 @@ interface MenuEditorProps {
   /**
    * Where saves go: "local" = this browser only, "account" = synced to the
    * signed-in account, with the browser holding a working copy until
-   * sign-out (Step 8).
+   * sign-out.
    */
   syncMode: "local" | "account";
   imageUrl: string | null;
@@ -164,7 +164,7 @@ interface MenuEditorProps {
   /** Open the publish wizard for a browser-only menu (R1). */
   onStartPublish?: () => void;
   /**
-   * Publishing state and actions (Step 9). Absent when nothing can publish
+   * Publishing state and actions. Absent when nothing can publish
    * in this context, in which case the preview simply omits the panel.
    */
   publishing?: PublishingControls;

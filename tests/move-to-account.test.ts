@@ -9,7 +9,7 @@ import { closeDatabase, DB_NAME } from "@/features/menu/indexeddb";
 import { deleteMenu, saveMenu } from "@/features/menu/storage";
 
 /**
- * Step 8 acceptance: "Move my menus to my account" imports local documents
+ * Acceptance: "Move my menus to my account" imports local documents
  * intact — ids, order, variants, and review notes — through the same
  * validated API the editor uses. The server is stubbed at the fetch layer
  * with a tiny in-memory "server" that enforces import-by-id + skip-existing,

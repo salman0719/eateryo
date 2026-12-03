@@ -1,10 +1,10 @@
 /**
- * Duplicate item detection for merged multi-page menus (PLAN.md §5 P1).
+ * Duplicate item detection for merged multi-page menus.
  *
  * Multi-page extraction can surface the same dish twice — once per page, or
  * split across categories. Detection only FLAGS items whose names normalise
- * to the same string; it never deletes or edits anything (PLAN.md: "review
- * action, not automatic deletion"). The editor turns each group into a
+ * to the same string; it never deletes or edits anything (review
+ * action, not automatic deletion). The editor turns each group into a
  * review action: delete one copy through the usual confirmed delete with
  * one-level undo, or keep all copies and dismiss the group. Dismissals are
  * remembered per document in localStorage (a tiny pref, allowed by the

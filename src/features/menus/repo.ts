@@ -20,9 +20,9 @@ import { hasCapability } from "@/features/tenancy/permissions";
 import { menuAvailabilitySchema, type MenuAvailability } from "@/features/availability/schema";
 
 /**
- * Server repository for menu documents (Step 8 — server-backed menus).
+ * Server repository for menu documents (server-backed menus).
  *
- * Tenancy rules (PHASE-2.md §3.1), enforced here and nowhere else:
+ * Tenancy rules, enforced here and nowhere else:
  * - Reads require a membership with menu access. A member without
  *   `menus.read_draft` receives the live published revision only: a menu
  *   that has never been published is invisible, and a draft edit never

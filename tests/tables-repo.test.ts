@@ -16,7 +16,7 @@ import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
 
 /**
- * Steps 1–2 — the table landing model. One QR per table resolves to the
+ * The table landing model. One QR per table resolves to the
  * restaurant; each menu carries opening windows (empty = always open) and
  * the landing lists only live published menus whose windows cover `now`.
  * Runs against the real generated DDL on PGlite, like the other repo tests.

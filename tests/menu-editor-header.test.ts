@@ -157,7 +157,7 @@ describe("MenuEditor tab strip", () => {
     expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
     const afterSelected = html.split('aria-selected="true"')[1] ?? "";
     expect(afterSelected.slice(0, 400)).toContain("Settings");
-    // Step 10: the tab renders the real management surface, not a
+    // The tab renders the real management surface, not a
     // placeholder — identity first, then data and danger controls.
     expect(html).toContain("Menu title");
     expect(html).toContain("Export JSON");

@@ -3,7 +3,7 @@
  *
  * The preview shows the menu as a diner would see it — no review badges, no
  * editor chrome, and never an invented value: a missing price renders as an
- * em dash (PLAN.md: never invent prices; show nulls honestly).
+ * em dash (never invent prices; show nulls honestly).
  */
 
 import type { MenuItem } from "./schema";
