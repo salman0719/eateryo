@@ -1,5 +1,5 @@
 /**
- * "Move my menus to my account" (PHASE-2.md §3.4). Browser-only: it reads
+ * "Move my menus to my account". Browser-only: it reads
  * local IndexedDB documents and creates server copies through the same
  * validated API the editor uses.
  *

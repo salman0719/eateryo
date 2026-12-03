@@ -42,7 +42,7 @@ function renderReorder(doc: MenuDocument): string {
 }
 
 /**
- * Step 11 pins: the Reorder tab owns a scope switch, and every row in
+ * Pins: the Reorder tab owns a scope switch, and every row in
  * both scopes is a draggable grip row that keeps its steppers.
  */
 describe("menu-editor reorder tab", () => {

@@ -1,5 +1,5 @@
 /**
- * Typed browser client for `/api/usage` (Step 11 — spend visibility).
+ * Typed browser client for `/api/usage` (spend visibility).
  * Client-safe: HTTP only, no Drizzle and no server repo imports.
  */
 

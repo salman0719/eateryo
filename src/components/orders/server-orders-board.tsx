@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Staff order board backed by the server (Step 10). Orders placed from a
+ * Staff order board backed by the server. Orders placed from a
  * public table link on another device appear here without a manual refresh.
  *
  * Polling, not websockets: the first load fetches the newest orders, then a

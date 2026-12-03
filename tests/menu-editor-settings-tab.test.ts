@@ -43,7 +43,7 @@ function docWithDupes() {
 }
 
 /**
- * Step 10 pins: the Settings tab owns identity, hours, data, and danger
+ * Pins: the Settings tab owns identity, hours, data, and danger
  * controls; the Categories tab owns the working rows and the reviews that
  * point at them. Neither tab renders the other's blocks.
  */

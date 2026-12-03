@@ -1,5 +1,5 @@
 /**
- * Structured server logs (Step 11).
+ * Structured server logs.
  *
  * One JSON object per line, so a Vercel log drain can filter by `event`,
  * `level`, or `requestId` without guessing at prose. `requestId` is minted in

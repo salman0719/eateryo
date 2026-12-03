@@ -9,8 +9,7 @@ const smallButton =
   "disabled:cursor-not-allowed disabled:opacity-40";
 
 /**
- * Step 8 of the redesign: the duplicate review, living on the Categories
- * tab only. Detection only flags (see duplicates.ts) — each group offers
+ * The duplicate review, living on the Categories tab only. Detection only flags (see duplicates.ts) — each group offers
  * Keep all (dismiss, remembered per document) or Delete this copy, which
  * runs through the editor's usual confirmed delete with one-level undo.
  * No logic lives here; the editor owns groups, dismissal, and deletion.

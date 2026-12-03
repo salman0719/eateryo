@@ -11,7 +11,7 @@ import { createRestaurant } from "@/features/tenancy/repo";
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
- * HTTP-surface tests for /api/menus (Step 8). The real route handlers run
+ * HTTP-surface tests for /api/menus. The real route handlers run
  * against the real generated schema (PGlite), with only the session lookup
  * stubbed — so auth/tenancy/validation/conflict behaviour is exercised end
  * to end through fetch-level Request/Response objects. `vi.mock` is hoisted

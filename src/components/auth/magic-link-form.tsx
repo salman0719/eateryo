@@ -40,7 +40,7 @@ function clearLinkErrorParam(): void {
 }
 
 /**
- * The one human sign-in form (magic link, PHASE-2.md §3.6), shared by the
+ * The one human sign-in form (magic link), shared by the
  * standalone sign-in page and the publish wizard. The wizard passes its own
  * `callbackURL` so the emailed link returns to the draft instead of the home
  * screen — the draft itself is already safe in IndexedDB.

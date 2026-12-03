@@ -20,7 +20,7 @@ import { rejectCrossOrigin } from "@/lib/http/origin";
  *   `{ doc, expectedUpdatedAt }`; a stale `expectedUpdatedAt` gets
  *   409 `stale_menu` with the current server `updatedAt`, so two editing
  *   browsers converge through an explicit reload instead of overwriting
- *   each other (PHASE-2.md §4 P2-3).
+ *   each other.
  * DELETE /api/menus/[menuId] — owner-only delete.
  * Errors use the { error: { code, message } } shape; 404 is returned for
  * menus of other tenants so ids cannot be probed across accounts.

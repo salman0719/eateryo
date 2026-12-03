@@ -1,5 +1,5 @@
 /**
- * Typed browser client for the account data endpoints (Step 11).
+ * Typed browser client for the account data endpoints.
  * Client-safe: HTTP + browser download plumbing only.
  */
 

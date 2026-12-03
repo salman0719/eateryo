@@ -1,5 +1,5 @@
 /**
- * Retention, export, and account deletion (Step 11).
+ * Retention, export, and account deletion.
  *
  * - `purgeOldOrders` is the maintenance job: orders older than the window are
  *   deleted (lines cascade), and stale rate-limit windows are swept. It never

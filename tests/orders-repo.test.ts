@@ -15,7 +15,7 @@ import { order as orderTable, restaurantMembership } from "@/lib/db/schema";
 import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
 
 /**
- * Step 10 — server orders. These pin the acceptance guarantees:
+ * Server orders. These pin the acceptance guarantees:
  * - the server, not the client, decides names, prices, and totals;
  * - an unpriced line makes the whole total null, never a partial sum;
  * - orders are snapshots that survive menu edits and deletion;

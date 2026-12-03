@@ -12,7 +12,7 @@ import { order as orderTable, publishedMenu, restaurantMembership } from "@/lib/
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
- * HTTP-surface tests for Step 10 (PGlite + real handlers, session stubbed).
+ * HTTP-surface tests for orders (PGlite + real handlers, session stubbed).
  *
  * They pin the guarantees a public endpoint must hold: names/prices/totals
  * come from the server, malformed or oversized bodies are refused, the

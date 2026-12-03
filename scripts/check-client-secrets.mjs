@@ -2,7 +2,7 @@
 /**
  * Fail the build if a server-side secret reached a client bundle.
  *
- * Phase 1 verified this by hand; Step 11 adds auth and DB code, so it is now
+ * Auth and DB code joined the client-bundle risk, so this is now
  * a check that runs after `next build`. It never prints a secret — only the
  * env var name and the file that contains it.
  *

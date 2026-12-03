@@ -1,5 +1,5 @@
 /**
- * Pure option-group rules for menu items (P1: sauces, toppings, add-ons).
+ * Pure option-group rules for menu items (sauces, toppings, add-ons).
  *
  * The canonical schema stores each group as name + min/max + priced choices;
  * everything here reads that shape without touching storage, so the editor,

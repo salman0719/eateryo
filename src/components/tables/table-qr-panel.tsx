@@ -6,12 +6,12 @@
  * One QR code per table, not per menu: when the restaurant has claimed its
  * `/r/<slug>` link, every code encodes `{origin}/r/<slug>/t/<label>` — the
  * table landing that shows every currently-open menu, so a scanned code
- * works on any phone (Steps 1–4). The panel has two homes: the
+ * works on any phone. The panel has two homes: the
  * restaurant-level Tables tab (`context="restaurant"`, the canonical one)
  * and a menu editor (`context="menu"`), where it is only the fallback for a
  * menu that exists only in this browser.
  *
- * Fallbacks preserve the older flows: a browser-only menu keeps the Phase 1
+ * Fallbacks preserve the older flows: a browser-only menu keeps the
  * `{origin}/order?menu=<menuId>&table=<label>` codes (this device's storage
  * only), and an account menu the panel cannot resolve right now keeps its
  * own public `/r/<restaurant>/m/<menu>/order` code. Per-menu codes are

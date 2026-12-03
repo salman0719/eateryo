@@ -14,7 +14,7 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Uncommitted throwaway sandbox (see ROADMAP.md "local/" section):
+    // Uncommitted throwaway sandbox (see AGENTS.md "Local workspace" section):
     "local/**",
   ]),
 ]);
