@@ -20,11 +20,16 @@ import { MenuEditor, SaveStatus } from "@/components/menu-editor/menu-editor";
 import { PublishWizard } from "@/components/menu-editor/publish-wizard";
 import type { MenuDocument } from "@/features/menu/schema";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
-import { saveLocalDraft, saveLocalDraftImage } from "@/features/menu/local-draft";
+import {
+  getLocalDraft,
+  localDraftSummary,
+  readImageById,
+  readMenuById,
+  saveLocalDraft,
+  saveLocalDraftImage,
+} from "@/features/menu/local-draft";
 import {
   cacheMenu,
-  getImage,
-  getMenu,
   listMenus,
   saveImage,
   StorageError,
@@ -445,7 +450,11 @@ export function AppShell() {
     }
     let existing: MenuSummary[] = [];
     try {
-      existing = await listMenus();
+      // The slot is the whole signed-out library: one card or none.
+      // Legacy multi-row browsers fall back to the store until the startup
+      // migration folds them.
+      const slot = await getLocalDraft().catch(() => null);
+      existing = slot ? [localDraftSummary(slot)] : await listMenus();
     } catch {
       existing = [];
     }
@@ -1010,7 +1019,7 @@ export function AppShell() {
       let imageCancelled = false;
       void (async () => {
         try {
-          const stored = await getImage(menuId);
+          const stored = await readImageById(menuId);
           if (imageCancelled || getOpenDocId() !== menuId) return;
           showImage(stored?.blob ? URL.createObjectURL(stored.blob) : null);
         } catch {
@@ -1032,7 +1041,8 @@ export function AppShell() {
         let imageBlob: Blob | null = null;
         let accessHint: MenuAccess | undefined;
         try {
-          doc = await getMenu(menuId);
+          // Account caches first, then the signed-out slot.
+          doc = await readMenuById(menuId);
           // The device stamp is a privacy boundary, not an accusation (015): a
           // row stamped to this account is the account's own copy, an unstamped
           // row is the shared anonymous working set, and only a row stamped to
@@ -1067,7 +1077,7 @@ export function AppShell() {
             return;
           }
           try {
-            imageBlob = (await getImage(menuId))?.blob ?? null;
+            imageBlob = (await readImageById(menuId))?.blob ?? null;
           } catch {
             imageBlob = null;
           }
@@ -1172,7 +1182,7 @@ export function AppShell() {
       if (leavingAccount) {
         void (async () => {
           try {
-            for (const id of await collectSignOutDissolveIds(leavingAccount, getMenu)) {
+            for (const id of await collectSignOutDissolveIds(leavingAccount, readMenuById)) {
               await dissolveBrowserMenu(id);
             }
           } catch {

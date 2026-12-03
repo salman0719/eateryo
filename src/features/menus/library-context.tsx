@@ -10,6 +10,12 @@ import {
   type ReactNode,
 } from "react";
 
+import {
+  getLocalDraft,
+  localDraftSummary,
+  migrateLegacyAnonymousDraftsToSlot,
+} from "@/features/menu/local-draft";
+import type { MenuDocument } from "@/features/menu/schema";
 import { cacheMenu, listMenus, StorageError, type MenuSummary } from "@/features/menu/storage";
 import {
   getDraftOrigin,
@@ -37,6 +43,8 @@ import { useWorkspace } from "@/features/tenancy/workspace-context";
 export type LibraryValue = {
   /** The browser's menus, newest first, as the list renders them. */
   menus: MenuSummary[];
+  /** The single signed-out draft, or null. Signed-in code ignores it. */
+  localDraftDoc: MenuDocument | null;
   /** Device-local ownership stamps: which account each draft belongs to. */
   originList: DraftOrigin[];
   /** False once the first library read has settled. */
@@ -90,6 +98,9 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const { signedIn, accountKey, active, pending } = useWorkspace();
 
   const [menus, setMenus] = useState<MenuSummary[]>([]);
+  const [localDraftDoc, setLocalDraftDoc] = useState<MenuDocument | null>(null);
+  /** The pre-slot fold runs once per provider lifetime (best-effort). */
+  const migratedSlotRef = useRef(false);
   const [originList, setOriginList] = useState<DraftOrigin[]>([]);
   /** True until the first library read settles (skeleton rows, not empty). */
   const [libraryLoading, setLibraryLoading] = useState(true);
@@ -178,7 +189,30 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      setMenus(await listMenus());
+      // One-time fold of pre-slot browsers: the newest anonymous row becomes
+      // the slot draft and the other anonymous rows go away, so the sign-in
+      // claim can only ever adopt one draft. Stamped copies are untouched.
+      if (!migratedSlotRef.current) {
+        migratedSlotRef.current = true;
+        await migrateLegacyAnonymousDraftsToSlot().catch(() => undefined);
+      }
+      let slot: MenuDocument | null = null;
+      try {
+        slot = await getLocalDraft();
+      } catch (slotError) {
+        if (slotError instanceof StorageError && slotError.code === "corrupt") {
+          setLibraryError(slotError.message);
+        }
+        slot = null;
+      }
+      setLocalDraftDoc(slot);
+      // Signed out the slot is the whole library: one card or none.
+      // Signed in the slot is invisible — the account list is the library.
+      if (!signedInRef.current) {
+        setMenus(slot ? [localDraftSummary(slot)] : []);
+      } else {
+        setMenus(await listMenus());
+      }
       setOriginList(await listDraftOrigins());
       setStorageDown(false);
       storageDownRef.current = false;
@@ -423,6 +457,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const value: LibraryValue = {
     menus,
+    localDraftDoc,
     originList,
     libraryLoading,
     libraryError,

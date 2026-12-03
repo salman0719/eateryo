@@ -22,8 +22,13 @@ import {
 } from "@/features/menu/menu-utils";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import type { MenuDocument } from "@/features/menu/schema";
-import { getImage, getMenu, saveImage, saveMenu, StorageError } from "@/features/menu/storage";
-import { saveLocalDraft, saveLocalDraftImage } from "@/features/menu/local-draft";
+import { saveImage, saveMenu, StorageError } from "@/features/menu/storage";
+import {
+  readImageById,
+  readMenuById,
+  saveLocalDraft,
+  saveLocalDraftImage,
+} from "@/features/menu/local-draft";
 import { stampDraftOrigin } from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import {
@@ -612,8 +617,8 @@ export function useCapture(options: CaptureOptions) {
    */
   async function resumeDraft(menuId: string): Promise<MenuDocument | null> {
     try {
-      const doc = await getMenu(menuId);
-      const image = await getImage(menuId).catch(() => null);
+      const doc = await readMenuById(menuId);
+      const image = await readImageById(menuId).catch(() => null);
       if (image) {
         const file = new File([image.blob], `${doc.title || "menu"}.jpg`, {
           type: image.mimeType,

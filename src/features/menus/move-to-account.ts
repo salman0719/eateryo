@@ -15,7 +15,9 @@
  *   rest of the batch.
  */
 
-import { getMenu, listMenus } from "@/features/menu/storage";
+import { getLocalDraft, readMenuById } from "@/features/menu/local-draft";
+import type { MenuDocument } from "@/features/menu/schema";
+import { listMenus } from "@/features/menu/storage";
 
 import { createServerMenu, SyncError, type MembershipAccess } from "./sync";
 
@@ -65,6 +67,27 @@ function failureReason(error: unknown): string {
 }
 
 /**
+ * Copy one local document into the caller's restaurant on the server. Never
+ * throws for per-menu problems (missing, damaged, or refused): the outcome
+ * carries a reason the UI can show next to that row.
+ */
+export async function moveLocalDocToAccount(
+  restaurantId: string,
+  doc: MenuDocument
+): Promise<MoveOutcome> {
+  try {
+    // The document keeps its local id; the server adopts it as the row id.
+    // The create answer carries the caller's access — thread it through so
+    // the row never renders as on-account with no access ("View only").
+    const created = await createServerMenu(restaurantId, doc);
+    return { status: "imported", access: created.access };
+  } catch (error) {
+    if (error instanceof SyncError && error.code === "exists") return { status: "skipped" };
+    return { status: "failed", reason: failureReason(error) };
+  }
+}
+
+/**
  * Copy one local menu into the caller's restaurant on the server. Never
  * throws for per-menu problems (missing, damaged, or refused): the outcome
  * carries a reason the UI can show next to that row.
@@ -74,12 +97,9 @@ export async function moveLocalMenuToAccount(
   menuId: string
 ): Promise<MoveOutcome> {
   try {
-    const doc = await getMenu(menuId);
-    // The document keeps its local id; the server adopts it as the row id.
-    // The create answer carries the caller's access — thread it through so
-    // the row never renders as on-account with no access ("View only").
-    const created = await createServerMenu(restaurantId, doc);
-    return { status: "imported", access: created.access };
+    // Reads across both locations, so the single signed-out slot moves too.
+    const doc = await readMenuById(menuId);
+    return moveLocalDocToAccount(restaurantId, doc);
   } catch (error) {
     if (error instanceof SyncError && error.code === "exists") return { status: "skipped" };
     return { status: "failed", reason: failureReason(error) };
@@ -99,6 +119,9 @@ export async function moveLocalMenusToAccount(
   const summaries = await listMenus();
   const wanted = onlyIds ? new Set(onlyIds) : null;
   const report: MoveReport = { imported: [], skipped: [], failed: [], accessById: {} };
+  // The slot draft lives outside the multi-row store: include it whenever
+  // the caller wants it (or whenever everything is wanted).
+  const slot = await getLocalDraft().catch(() => null);
 
   // Sequential on purpose: each menu is a validated round trip, and a
   // predictable order makes partial failures easy to read and re-run.
@@ -118,6 +141,14 @@ export async function moveLocalMenusToAccount(
       report.accessById[summary.id] = outcome.access;
     } else if (outcome.status === "skipped") report.skipped.push(summary.id);
     else report.failed.push({ id: summary.id, title: summary.title, reason: outcome.reason });
+  }
+  if (slot && (!wanted || wanted.has(slot.id)) && !report.imported.includes(slot.id)) {
+    const outcome = await moveLocalDocToAccount(restaurantId, slot);
+    if (outcome.status === "imported") {
+      report.imported.push(slot.id);
+      report.accessById[slot.id] = outcome.access;
+    } else if (outcome.status === "skipped") report.skipped.push(slot.id);
+    else report.failed.push({ id: slot.id, title: slot.title, reason: outcome.reason });
   }
 
   return report;
