@@ -410,6 +410,8 @@ export function useCapture(options: CaptureOptions) {
       // marks the row, so sign-out hides it. Never downgrades a stamp.
       const confirmActor = signedInRef.current ? accountKeyRef.current : null;
       if (confirmActor) await stampDraftOrigin(saved.id, confirmActor, "");
+      // Single offline draft: a review confirmation supersedes any other row.
+      await options.pruneSignedOutOthers(saved.id);
       setResultDoc(saved);
       setDraftSave("saved");
       await refreshLibrary();

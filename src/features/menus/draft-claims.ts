@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import { DEMO_PROVIDER } from "@/features/menu/sample-menu";
 import { deleteImage, deleteMenu, getMenu } from "@/features/menu/storage";
-import { clearDraftOrigin, stampClaimedMenus } from "@/features/menus/draft-origins";
+import { clearDraftOrigin, stampClaimedMenus, unstampedIds } from "@/features/menus/draft-origins";
 import {
   accountReadState,
   decideLocalDraftClaimSurface,
@@ -82,6 +82,7 @@ export function useDraftClaims({
   const workspace = useWorkspace();
   const {
     menus,
+    originList,
     serverIds,
     serverMenusFor,
     serverMenusReadFailedFor,
@@ -115,6 +116,19 @@ export function useDraftClaims({
   const journeyClaimRef = useRef<string | null>(null);
 
   const localOnly = menus.filter((menu) => !serverIds.has(menu.id));
+  // Auto-import owns only anonymous rows. Stamped rows belong to an account
+  // (possibly another account on a shared device) — the heal triages those
+  // on open instead of silently filing them here. This is what stops hidden
+  // ex-account copies from becoming same-second duplicates at sign-in.
+  const autoClaimPool = (() => {
+    const unstamped = new Set(
+      unstampedIds(
+        localOnly.map((menu) => menu.id),
+        originList
+      )
+    );
+    return localOnly.filter((menu) => unstamped.has(menu.id));
+  })();
   /**
    * The draft the magic link is returning to, when this browser has one.
    *
@@ -131,7 +145,7 @@ export function useDraftClaims({
     localOnly.some((menu) => menu.id === routeMenuId)
       ? routeMenuId
       : null;
-  const autoClaimDrafts = draftsForAutoImport(localOnly, journeyMenuId);
+  const autoClaimDrafts = draftsForAutoImport(autoClaimPool, journeyMenuId);
   const autoClaimMenuIds = autoClaimDrafts.map((menu) => menu.id);
 
   // "pending" and "unavailable" are real answers, not stand-ins for "none".
