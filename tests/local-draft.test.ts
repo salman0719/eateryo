@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { stampDraftOrigin } from "../src/features/menus/draft-origins";
-import { closeDatabase, DB_NAME } from "../src/features/menu/indexeddb";
+import { closeDatabase, DB_NAME, idbPut, MENUS_STORE, tx } from "../src/features/menu/indexeddb";
 import {
   clearLocalDraft,
   getLocalDraft,
@@ -17,7 +17,7 @@ import {
   saveLocalDraftImage,
 } from "../src/features/menu/local-draft";
 import { createMenuDocument } from "../src/features/menu/menu-utils";
-import { getMenu, listMenus, saveImage, saveMenu } from "../src/features/menu/storage";
+import { listMenus, saveImage, saveMenu } from "../src/features/menu/storage";
 
 function resetDatabase(): Promise<void> {
   closeDatabase();
@@ -95,19 +95,15 @@ describe("legacy migration to the slot", () => {
   });
 
   it("adopts the newest anonymous draft and drops the rest, keeping stamped rows", async () => {
-    const old = await saveMenu({
-      ...createMenuDocument({ title: "Old" }),
-      updatedAt: "2026-01-01T00:00:00.000Z",
-    });
-    const mid = await saveMenu({
-      ...createMenuDocument({ title: "Mid" }),
-      updatedAt: "2026-06-01T00:00:00.000Z",
-    });
+    // Plant exact revisions directly: saveMenu restamps updatedAt to now,
+    // which makes newest-pick depend on millisecond timing.
+    const old = { ...createMenuDocument({ title: "Old" }), updatedAt: "2026-01-01T00:00:00.000Z" };
+    const mid = { ...createMenuDocument({ title: "Mid" }), updatedAt: "2026-06-01T00:00:00.000Z" };
+    await tx(MENUS_STORE, "readwrite", ([store]) =>
+      Promise.all([idbPut(store, old), idbPut(store, mid)])
+    );
     const kept = await saveMenu(createMenuDocument({ title: "Account copy" }));
     await stampDraftOrigin(kept.id, "account-1", "2026-01-01T00:00:00.000Z", "hash");
-    // Saving stamps a fresh updatedAt; restore a deterministic order.
-    await saveMenu({ ...(await getMenu(old.id)), updatedAt: "2026-01-01T00:00:00.000Z" });
-    await saveMenu({ ...(await getMenu(mid.id)), updatedAt: "2026-06-01T00:00:00.000Z" });
 
     const report = await migrateLegacyAnonymousDraftsToSlot();
     expect(report.adoptedId).toBe(mid.id);
