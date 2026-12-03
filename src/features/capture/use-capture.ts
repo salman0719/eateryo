@@ -23,6 +23,7 @@ import {
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import type { MenuDocument } from "@/features/menu/schema";
 import { getImage, getMenu, saveImage, saveMenu, StorageError } from "@/features/menu/storage";
+import { saveLocalDraft, saveLocalDraftImage } from "@/features/menu/local-draft";
 import { stampDraftOrigin } from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import {
@@ -357,10 +358,13 @@ export function useCapture(options: CaptureOptions) {
         await refreshLibrary();
         return;
       }
-      const saved = await saveMenu(doc);
+      // Signed out the slot overwrite is the single-draft invariant — a new
+      // extraction replaces the draft instead of adding a row. Signed in
+      // this path is unreachable (the server branch above returns first).
+      const saved = await saveLocalDraft(doc);
       if (primaryPageBlob) {
         try {
-          await saveImage(saved.id, primaryPageBlob);
+          await saveLocalDraftImage(primaryPageBlob);
         } catch {
           // Image is optional; the menu matters.
         }
@@ -373,7 +377,6 @@ export function useCapture(options: CaptureOptions) {
       // an existing stamp.
       const autosaveActor = signedInRef.current ? accountKeyRef.current : null;
       if (autosaveActor) await stampDraftOrigin(saved.id, autosaveActor, "");
-      await options.pruneSignedOutOthers(saved.id);
       setDraftSave("saved");
       await refreshLibrary();
     } catch (error) {
@@ -404,14 +407,14 @@ export function useCapture(options: CaptureOptions) {
     draftTokenRef.current += 1;
     setDraftSave("saving");
     try {
-      const saved = await saveMenu(next);
+      // Signed out the confirmation overwrites the slot; signed in it
+      // stays the local cache row the account push reconciles with.
+      const saved = signedInRef.current ? await saveMenu(next) : await saveLocalDraft(next);
       draftDocRef.current = saved;
       // Same rule as the autosave: a confirmation made while signed in
       // marks the row, so sign-out hides it. Never downgrades a stamp.
       const confirmActor = signedInRef.current ? accountKeyRef.current : null;
       if (confirmActor) await stampDraftOrigin(saved.id, confirmActor, "");
-      // Single offline draft: a review confirmation supersedes any other row.
-      await options.pruneSignedOutOthers(saved.id);
       setResultDoc(saved);
       setDraftSave("saved");
       await refreshLibrary();

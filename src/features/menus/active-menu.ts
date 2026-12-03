@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SaveState } from "@/components/menu-editor/menu-editor";
+import { saveLocalDraft } from "@/features/menu/local-draft";
 import {
   downloadTextFile,
   menuFilename,
@@ -324,7 +325,10 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       }
     }
     try {
-      const saved = await saveMenu(doc);
+      // Signed out the slot is the only draft: overwriting it can never
+      // fork a second row, so there is nothing to prune. Signed in the
+      // browser copy stays the cache the account push reconciles with.
+      const saved = signedInRef.current ? await saveMenu(doc) : await saveLocalDraft(doc);
       lastSavedRef.current = JSON.stringify(saved);
       // Record whose work this is while the session is live. The stamp
       // keeps the last agreed revision when there is no new baseline, so a
@@ -792,9 +796,8 @@ export function useActiveMenu(options: ActiveMenuOptions) {
           throw error;
         }
       }
-      // Single offline menu: the prune after saving supersedes the old draft.
-      const saved = storageDownRef.current ? doc : await saveMenu(doc);
-      await pruneSignedOutOthers(saved.id);
+      // Single offline menu: the slot overwrite supersedes the old draft.
+      const saved = storageDownRef.current ? doc : await saveLocalDraft(doc);
       if (!storageDownRef.current) await refreshLibrary();
       await openDoc(saved, null);
     } catch (error) {
@@ -874,9 +877,10 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       saveTimer.current = null;
     }
     // A menu with no changes was never created: persisting it here would mint
-    // exactly the phantom the transient flow avoids.
+    // exactly the phantom the transient flow avoids. Signed out the slot is
+    // overwritten, never appended to; signed in the browser cache is kept.
     if (!storageDownRef.current && JSON.stringify(doc) !== lastSavedRef.current) {
-      void saveMenu(doc).catch(() => undefined);
+      void (signedInRef.current ? saveMenu(doc) : saveLocalDraft(doc)).catch(() => undefined);
     }
   }
 

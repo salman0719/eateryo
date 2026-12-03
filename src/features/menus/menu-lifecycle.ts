@@ -4,9 +4,9 @@ import { useEffect, useRef } from "react";
 
 import { createMenuDocument, defaultNewMenuTitle } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
+import { clearLocalDraft } from "@/features/menu/local-draft";
 import {
   deleteMenu as deleteStoredMenu,
-  listMenus,
   renameMenu as renameStoredMenu,
   StorageError,
 } from "@/features/menu/storage";
@@ -97,13 +97,14 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
     if (!signedInRef.current) {
       // Replacement, not accumulation: the old offline draft goes away now
       // so the new blank slate is the browser's one menu. No confirmation —
-      // starting over is the whole point of this button.
+      // starting over is the whole point of this button. Only the slot is
+      // cleared: account caches stay, and legacy rows are folded by the
+      // startup migration.
       try {
-        const all = await listMenus();
-        await Promise.all(all.map((menu) => deleteStoredMenu(menu.id).catch(() => undefined)));
+        await clearLocalDraft();
         await refreshLibrary();
       } catch {
-        // A failed delete surfaces on the next save's prune instead.
+        // A failed clear surfaces on the next save's overwrite instead.
       }
     }
     // Q2: never gate on a name — blank menus arrive titled ("Main Menu"

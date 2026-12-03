@@ -20,13 +20,13 @@ import { MenuEditor, SaveStatus } from "@/components/menu-editor/menu-editor";
 import { PublishWizard } from "@/components/menu-editor/publish-wizard";
 import type { MenuDocument } from "@/features/menu/schema";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
+import { saveLocalDraft, saveLocalDraftImage } from "@/features/menu/local-draft";
 import {
   cacheMenu,
   getImage,
   getMenu,
   listMenus,
   saveImage,
-  saveMenu,
   StorageError,
   type MenuSummary,
 } from "@/features/menu/storage";
@@ -587,16 +587,16 @@ export function AppShell() {
         await openDoc(cached, firstPage ? firstPage.file : null, updateRoute, server.access);
         return cached;
       }
-      const saved = storageDownRef.current ? doc : await saveMenu(doc);
+      // Signed out the slot overwrite is the single-draft invariant.
+      const saved = storageDownRef.current ? doc : await saveLocalDraft(doc);
       if (firstPage && !storageDownRef.current) {
         try {
           // One blob per menu: the first page stands in as the source image.
-          await saveImage(saved.id, firstPage.file);
+          await saveLocalDraftImage(firstPage.file);
         } catch {
           // Image is optional; the menu matters.
         }
       }
-      await pruneSignedOutOthers(saved.id);
       if (!storageDownRef.current) await refreshLibrary();
       await openDoc(saved, firstPage ? firstPage.file : null, updateRoute, "local");
       return saved;
@@ -631,8 +631,7 @@ export function AppShell() {
       await openDoc(cached, null, updateRoute, demoServer.access);
       return cached;
     }
-    const saved = storageDownRef.current ? doc : await saveMenu(doc);
-    await pruneSignedOutOthers(saved.id);
+    const saved = storageDownRef.current ? doc : await saveLocalDraft(doc);
     if (!storageDownRef.current) await refreshLibrary();
     await openDoc(saved, null, updateRoute, "local");
     return saved;
