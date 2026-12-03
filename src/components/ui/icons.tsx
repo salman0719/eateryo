@@ -73,6 +73,15 @@ export function ChevronDownIcon(props: IconProps) {
   );
 }
 
+/** Tick: a single check stroke for a selected row. */
+export function CheckIcon(props: IconProps) {
+  return (
+    <Glyph {...props}>
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </Glyph>
+  );
+}
+
 /** Disclosure, open. */
 export function ChevronUpIcon(props: IconProps) {
   return (

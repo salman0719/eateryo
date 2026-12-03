@@ -11,10 +11,20 @@ import type { MenuDocument } from "@/features/menu/schema";
 import { SCHEMA_VERSION } from "@/features/menu/schema";
 import { fetchLiveMenuDoc } from "@/features/publishing/client";
 import { fetchCafeMenus, fetchServerMenu } from "@/features/menus/sync";
-import { DINER_THEME_PRESETS_UI } from "@/features/diner-theme/presets";
-import { DINER_THEME_PRESETS } from "@/features/diner-theme/schema";
 import {
+  DINER_CATEGORY_NAV_UI,
+  DINER_DISH_LAYOUT_UI,
+  DINER_THEME_PRESETS_UI,
+} from "@/features/diner-theme/presets";
+import {
+  DINER_CATEGORY_NAVS,
+  DINER_DISH_LAYOUTS,
+  DINER_THEME_PRESETS,
+  dinerCategoryNavOf,
+  dinerDishLayoutOf,
   dinerThemePresetOf,
+  type DinerCategoryNav,
+  type DinerDishLayout,
   type DinerTheme,
   type DinerThemePreset,
 } from "@/features/diner-theme/schema";
@@ -128,25 +138,48 @@ export function DinerLookCard({
   const [draft, setDraft] = useState<DinerThemePreset>(() =>
     dinerThemePresetOf(restaurant.dinerTheme ?? null)
   );
+  const [draftNav, setDraftNav] = useState<DinerCategoryNav>(() =>
+    dinerCategoryNavOf(restaurant.dinerTheme ?? null)
+  );
+  const [draftLayout, setDraftLayout] = useState<DinerDishLayout>(() =>
+    dinerDishLayoutOf(restaurant.dinerTheme ?? null)
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const changeRef = useRef<HTMLButtonElement>(null);
 
-  const current = dinerThemePresetOf(restaurant.dinerTheme ?? null);
-  // The dialog edits a draft; opening re-seeds it from the saved theme here
+  const savedTheme = restaurant.dinerTheme ?? null;
+  const current = dinerThemePresetOf(savedTheme);
+  const currentNav = dinerCategoryNavOf(savedTheme);
+  const currentLayout = dinerDishLayoutOf(savedTheme);
+  // The dialog edits drafts; opening re-seeds them from the saved look here
   // (not in an effect) so a discarded pick never leaks into the next open.
   function handleOpen() {
     setDraft(current);
+    setDraftNav(currentNav);
+    setDraftLayout(currentLayout);
     setDialogOpen(true);
   }
   const currentDef = DINER_THEME_PRESETS_UI[current];
+
+  /** Null when the whole look is the shipped default, so stored rows stay clean. */
+  function buildTheme(
+    preset: DinerThemePreset,
+    categoryNav: DinerCategoryNav,
+    dishLayout: DinerDishLayout
+  ): DinerTheme {
+    if (preset === "eucalyptus" && categoryNav === "pills" && dishLayout === "carousel") {
+      return null;
+    }
+    return { preset, categoryNav, dishLayout };
+  }
 
   async function handleSave() {
     if (!canManage || saving) return;
     setSaving(true);
     setError(null);
     try {
-      const theme: DinerTheme = draft === "eucalyptus" ? null : { preset: draft };
+      const theme: DinerTheme = buildTheme(draft, draftNav, draftLayout);
       const updated = await updateDinerTheme(restaurant.id, theme);
       onChanged(updated);
       setDialogOpen(false);
@@ -162,13 +195,16 @@ export function DinerLookCard({
     <div className="rounded-2xl border border-line-200 bg-surface-base p-5">
       <h3 className="text-sm font-bold tracking-tight text-ink-900">Diner look</h3>
       <p className="mt-1 text-xs leading-5 text-ink-500">
-        The theme for your diner ordering page. Saving applies it on the next diner visit — no
-        republish.
+        The theme, category navigation and dish appearance for your diner ordering page. Saving
+        applies it on the next diner visit — no republish.
       </p>
       <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line-200 px-3 py-2">
         <span className="flex min-w-0 items-center gap-2">
           <ThemeDots preset={current} />
-          <span className="truncate text-sm font-medium text-ink-900">{currentDef.label}</span>
+          <span className="truncate text-sm font-medium text-ink-900">
+            {currentDef.label} · {DINER_CATEGORY_NAV_UI[currentNav].label} ·{" "}
+            {DINER_DISH_LAYOUT_UI[currentLayout].label}
+          </span>
         </span>
         <button ref={changeRef} type="button" onClick={handleOpen} className={smallButton}>
           Change…
@@ -183,6 +219,10 @@ export function DinerLookCard({
         <DinerLookDialog
           draft={draft}
           onDraft={setDraft}
+          draftNav={draftNav}
+          onDraftNav={setDraftNav}
+          draftLayout={draftLayout}
+          onDraftLayout={setDraftLayout}
           saving={saving}
           canManage={canManage}
           restaurantId={restaurant.id}
@@ -221,6 +261,10 @@ function ThemeDots({ preset }: { preset: DinerThemePreset }) {
 function DinerLookDialog({
   draft,
   onDraft,
+  draftNav,
+  onDraftNav,
+  draftLayout,
+  onDraftLayout,
   saving,
   canManage,
   restaurantId,
@@ -232,6 +276,10 @@ function DinerLookDialog({
 }: {
   draft: DinerThemePreset;
   onDraft: (preset: DinerThemePreset) => void;
+  draftNav: DinerCategoryNav;
+  onDraftNav: (nav: DinerCategoryNav) => void;
+  draftLayout: DinerDishLayout;
+  onDraftLayout: (layout: DinerDishLayout) => void;
   saving: boolean;
   canManage: boolean;
   restaurantId: string;
@@ -348,39 +396,112 @@ function DinerLookDialog({
           </button>
         </div>
         <div className="grid min-h-0 flex-1 gap-4 overflow-y-auto p-5 md:grid-cols-[300px_minmax(0,1fr)]">
-          <div>
-            <ul className="grid grid-cols-2 gap-2">
-              {DINER_THEME_PRESETS.map((preset) => {
-                const option = DINER_THEME_PRESETS_UI[preset];
-                const selected = preset === draft;
-                return (
-                  <li key={preset}>
-                    <button
-                      type="button"
-                      aria-pressed={selected}
-                      onClick={() => onDraft(preset)}
-                      className={`w-full rounded-xl border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
-                        selected
-                          ? "border-accent-700 ring-2 ring-accent-700/20"
-                          : "border-line-200 hover:border-line-300"
-                      }`}
-                    >
-                      <ThemeDots preset={preset} />
-                      <span className="mt-1 block text-xs font-semibold text-ink-900">
-                        {option.label}
-                      </span>
-                      <span className="block text-[11px] leading-4 text-ink-500">
-                        {option.blurb}
-                      </span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <p className="mt-2 text-[11px] leading-4 text-ink-500">{def.blurb}</p>
+          <div className="flex flex-col gap-5">
+            <div>
+              <h3 className="text-xs font-bold tracking-wide text-ink-900 uppercase">1 · Theme</h3>
+              <ul className="mt-2 grid grid-cols-2 gap-2">
+                {DINER_THEME_PRESETS.map((preset) => {
+                  const option = DINER_THEME_PRESETS_UI[preset];
+                  const selected = preset === draft;
+                  return (
+                    <li key={preset}>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onDraft(preset)}
+                        className={`w-full rounded-xl border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
+                          selected
+                            ? "border-accent-700 ring-2 ring-accent-700/20"
+                            : "border-line-200 hover:border-line-300"
+                        }`}
+                      >
+                        <ThemeDots preset={preset} />
+                        <span className="mt-1 block text-xs font-semibold text-ink-900">
+                          {option.label}
+                        </span>
+                        <span className="block text-[11px] leading-4 text-ink-500">
+                          {option.blurb}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-[11px] leading-4 text-ink-500">{def.blurb}</p>
+            </div>
+            <div>
+              <h3 className="text-xs font-bold tracking-wide text-ink-900 uppercase">
+                2 · Category navigation
+              </h3>
+              <ul className="mt-2 grid grid-cols-1 gap-2">
+                {DINER_CATEGORY_NAVS.map((nav) => {
+                  const option = DINER_CATEGORY_NAV_UI[nav];
+                  const selected = nav === draftNav;
+                  return (
+                    <li key={nav}>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onDraftNav(nav)}
+                        className={`w-full rounded-xl border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
+                          selected
+                            ? "border-accent-700 ring-2 ring-accent-700/20"
+                            : "border-line-200 hover:border-line-300"
+                        }`}
+                      >
+                        <span className="block text-xs font-semibold text-ink-900">
+                          {option.label}
+                        </span>
+                        <span className="block text-[11px] leading-4 text-ink-500">
+                          {option.blurb}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+            <div>
+              <h3 className="text-xs font-bold tracking-wide text-ink-900 uppercase">
+                3 · Dish appearance
+              </h3>
+              <ul className="mt-2 grid grid-cols-1 gap-2">
+                {DINER_DISH_LAYOUTS.map((layout) => {
+                  const option = DINER_DISH_LAYOUT_UI[layout];
+                  const selected = layout === draftLayout;
+                  return (
+                    <li key={layout}>
+                      <button
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => onDraftLayout(layout)}
+                        className={`w-full rounded-xl border p-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
+                          selected
+                            ? "border-accent-700 ring-2 ring-accent-700/20"
+                            : "border-line-200 hover:border-line-300"
+                        }`}
+                      >
+                        <span className="block text-xs font-semibold text-ink-900">
+                          {option.label}
+                        </span>
+                        <span className="block text-[11px] leading-4 text-ink-500">
+                          {option.blurb}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
           </div>
           <div className="min-w-0">
-            <DinerThemeProvider theme={draft === "eucalyptus" ? null : { preset: draft }}>
+            <DinerThemeProvider
+              theme={
+                draft === "eucalyptus" && draftNav === "pills" && draftLayout === "carousel"
+                  ? null
+                  : { preset: draft, categoryNav: draftNav, dishLayout: draftLayout }
+              }
+            >
               <PhoneFrame
                 label={`Diner preview in ${def.label}`}
                 widthClass="max-w-[420px]"
@@ -403,13 +524,22 @@ function DinerLookDialog({
                 ? "Loading the menu…"
                 : preview.kind === "live"
                   ? `Showing “${preview.title}” — your actual menu.`
-                  : "Sample menu — publish a menu and this preview shows it instead."}
+                  : "Sample menu — publish a menu and this preview shows it instead."}{" "}
+              The phone shows the {DINER_CATEGORY_NAV_UI[draftNav].label.toLowerCase()} and the{" "}
+              {DINER_DISH_LAYOUT_UI[draftLayout].label.toLowerCase()} exactly as diners see them.
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line-100 p-4">
           <p className="text-xs text-ink-500">
-            Current pick: <span className="font-semibold text-ink-900">{def.label}</span>
+            Current pick: <span className="font-semibold text-ink-900">{def.label}</span> ·{" "}
+            <span className="font-semibold text-ink-900">
+              {DINER_CATEGORY_NAV_UI[draftNav].label}
+            </span>{" "}
+            ·{" "}
+            <span className="font-semibold text-ink-900">
+              {DINER_DISH_LAYOUT_UI[draftLayout].label}
+            </span>
           </p>
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className={smallButton}>
@@ -423,7 +553,7 @@ function DinerLookDialog({
                 disabled={saving}
                 className="rounded-full bg-accent-700 px-4 py-1 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
               >
-                {saving ? "Saving…" : "Save theme"}
+                {saving ? "Saving…" : "Save look"}
               </button>
             )}
           </div>

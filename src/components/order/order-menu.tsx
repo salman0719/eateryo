@@ -14,10 +14,14 @@
 
 import { useEffect, useRef, useState, type RefObject } from "react";
 
+import { createPortal } from "react-dom";
+
 import { BrandLockup } from "@/components/ui/brand";
-import { PlateIcon, PlusIcon } from "@/components/ui/icons";
+import { CheckIcon, ChevronDownIcon, PlateIcon, PlusIcon } from "@/components/ui/icons";
+import { usePhoneScreenLayer } from "@/components/ui/phone-frame";
 import { ScrollArrowStrip } from "@/components/ui/scroll-arrow-strip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useDinerLook, useDinerThemeVars } from "./diner-theme";
 import type { MenuCategory, MenuItem, MenuItemImage } from "@/features/menu/schema";
 import { dedupeDietaryLabels } from "@/features/menu/dietary-labels";
 import { brandAssetCopy } from "@/features/brand-assets/ref";
@@ -31,8 +35,16 @@ import { formatPreviewPrice } from "@/features/menu/preview-utils";
 import { formatTableLabel } from "@/features/orders/table-links";
 
 import { itemImageCopy } from "@/features/item-images/ref";
+import type { DinerCategoryNav, DinerDishLayout } from "@/features/diner-theme/schema";
 import { CustomizeSheet } from "./customize-sheet";
 import { toggleOptionSelection } from "./option-groups";
+
+export interface RailCategory {
+  id: string;
+  label: string;
+  /** Dish count for the underline tabs and the sheet; pills keep the shipped count-free shape. */
+  count?: number;
+}
 
 /**
  * Loading placeholder for the diner-facing order surfaces: a menu card in
@@ -306,20 +318,36 @@ export function scrollToCategory(id: string) {
 }
 
 /**
- * Prototype A category rail: the sticky pill row above the dishes.
- * `ScrollArrowStrip` owns the sideways scroll; this owns which pill reads
- * active. Active follows the viewport (see `useScrollSpyCategory`); a tap
- * jumps to that category's section.
+ * Category navigation: the sticky row above the dishes. Three variants,
+ * all driven by the same scroll-spy + jump contract — a tap jumps to
+ * that category's section, and the active marker follows the viewport
+ * (see `useScrollSpyCategory`).
+ *
+ * - `pills`: the shipped compact rail — one row, the active pill filled.
+ * - `underline`: a quiet scrollable tab bar with a thin active rule.
+ * - `sheet`: one full-width button naming the current category; the full
+ *   list rises as a bottom sheet. The menu keeps the full width.
+ *
+ * The lab's carousel cards are omitted: ~100px of sticky chrome for what
+ * the rail already does. An explicit `variant` wins; otherwise the
+ * restaurant's diner look (via `DinerThemeProvider`) decides, so the live
+ * page and every preview render the same navigation with no prop
+ * drilling. `ScrollArrowStrip` owns the sideways scroll for the railed
+ * variants; this owns which item reads active.
  */
 export function CategoryRail({
   categories,
   activeId,
   onSelect,
+  variant,
 }: {
-  categories: { id: string; label: string }[];
+  categories: RailCategory[];
   activeId: string | null;
   onSelect: (id: string) => void;
+  variant?: DinerCategoryNav;
 }) {
+  const { categoryNav } = useDinerLook();
+  const resolved = variant ?? categoryNav;
   const railRef = useRef<HTMLDivElement>(null);
   // Scrolling the dishes moves the active pill; keep that pill in view so the
   // rail mirrors the section without the diner chasing it. The strip is what
@@ -327,7 +355,7 @@ export function CategoryRail({
   // so where the rail starts below the fold — the embedded preview in capture's
   // review and publish stops — it dragged the whole page down to the pill row.
   useEffect(() => {
-    if (!activeId) return;
+    if (!activeId || resolved === "sheet") return;
     const track = railRef.current?.querySelector<HTMLElement>('[role="region"], nav[aria-label]');
     const pill = track?.querySelector<HTMLElement>('[aria-current="true"]');
     if (!track || !pill) return;
@@ -341,8 +369,12 @@ export function CategoryRail({
         track.scrollLeft + (pillBox.left - trackBox.left) - (trackBox.width - pillBox.width) / 2,
       behavior: reduce ? "auto" : "smooth",
     });
-  }, [activeId]);
+  }, [activeId, resolved]);
   if (categories.length === 0) return null;
+  if (resolved === "sheet") {
+    return <CategorySheetTrigger categories={categories} activeId={activeId} onSelect={onSelect} />;
+  }
+  const underline = resolved === "underline";
   return (
     <div
       ref={railRef}
@@ -351,7 +383,24 @@ export function CategoryRail({
       <ScrollArrowStrip label="Menu categories">
         {categories.map((category) => {
           const active = category.id === activeId;
-          return (
+          return underline ? (
+            <button
+              key={category.id}
+              type="button"
+              aria-current={active ? "true" : undefined}
+              onClick={() => onSelect(category.id)}
+              className={`flex shrink-0 items-baseline gap-1.5 border-b-2 px-1 py-1.5 text-sm whitespace-nowrap transition-colors ${
+                active
+                  ? "border-accent-700 font-semibold text-ink-900"
+                  : "border-transparent text-ink-600 hover:border-line-300 hover:text-ink-900"
+              }`}
+            >
+              {category.label}
+              {category.count !== undefined && (
+                <span className="text-[11px] font-normal opacity-70">{category.count}</span>
+              )}
+            </button>
+          ) : (
             <button
               key={category.id}
               type="button"
@@ -368,6 +417,157 @@ export function CategoryRail({
           );
         })}
       </ScrollArrowStrip>
+    </div>
+  );
+}
+
+/**
+ * The sheet variant of `CategoryRail`: one full-width button naming the
+ * current category, opening the full list as a bottom sheet. Portalled
+ * like `CustomizeSheet` — absolute over the frame's screen in a preview,
+ * fixed to the viewport on a real diner page — so it pins to the phone in
+ * the owner preview and to the viewport at a table.
+ */
+function CategorySheetTrigger({
+  categories,
+  activeId,
+  onSelect,
+}: {
+  categories: RailCategory[];
+  activeId: string | null;
+  onSelect: (id: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const layer = usePhoneScreenLayer();
+  const themeVars = useDinerThemeVars();
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const active = categories.find((category) => category.id === activeId) ?? categories[0];
+
+  useEffect(() => {
+    if (!open) return;
+    closeRef.current?.focus({ preventScroll: true });
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  // On a real page the menu behind the sheet must not scroll with it.
+  // Inside a frame there is nothing to lock: the sheet covers the frame.
+  useEffect(() => {
+    if (!open || layer) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open, layer]);
+
+  function choose(id: string) {
+    setOpen(false);
+    onSelect(id);
+  }
+
+  const placed = layer ? "absolute" : "fixed";
+
+  return (
+    <div className="sticky top-0 z-20 -mx-4 -mt-3 border-b border-line-200 bg-surface-50/95 px-4 py-2 backdrop-blur">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className="flex w-full items-center justify-between gap-3 rounded-xl border border-line-300 bg-surface-base px-3 py-2 text-left transition-colors hover:border-accent-700"
+      >
+        <span className="min-w-0">
+          <span className="block text-[10px] font-bold tracking-wider text-ink-500 uppercase">
+            Browse categories
+          </span>
+          <span className="block truncate text-sm font-semibold text-ink-900">
+            {active?.label ?? "Categories"}
+          </span>
+        </span>
+        <span className="flex flex-none items-center gap-2 text-xs text-ink-500">
+          {active?.count !== undefined && <span>{active.count} dishes</span>}
+          <span aria-hidden="true" className="grid place-items-center">
+            <ChevronDownIcon size={16} />
+          </span>
+        </span>
+      </button>
+      {open &&
+        createPortal(
+          <>
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-hidden="true"
+              aria-label="Close categories"
+              onClick={() => setOpen(false)}
+              style={themeVars}
+              className={`${placed} pointer-events-auto inset-0 cursor-default bg-surface-900/25`}
+            />
+            <div
+              role="dialog"
+              aria-modal={layer ? undefined : true}
+              aria-label="Menu categories"
+              className={`${placed} pointer-events-auto inset-x-0 bottom-0 ${layer ? "z-10" : "z-50"} mx-auto flex max-h-[80%] w-full max-w-xl flex-col rounded-t-2xl border-t border-line-200 bg-surface-base shadow-[0_-10px_30px_rgba(28,25,23,0.18)]`}
+              style={{ ...themeVars, paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}
+            >
+              <div className="flex items-start justify-between gap-3 px-4 pt-4">
+                <h2 className="text-base font-bold text-ink-900">Categories</h2>
+                <button
+                  ref={closeRef}
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close categories"
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line-300 text-base font-semibold text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900"
+                >
+                  ×
+                </button>
+              </div>
+              <ul className="min-h-0 flex-1 overflow-y-auto px-4 pb-2">
+                {categories.map((category) => {
+                  const isActive = category.id === active?.id;
+                  return (
+                    <li key={category.id} className="border-t border-line-100 first:border-t-0">
+                      <button
+                        type="button"
+                        aria-current={isActive ? "true" : undefined}
+                        onClick={() => choose(category.id)}
+                        className="flex w-full items-center gap-3 py-2.5 text-left"
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`h-2 w-2 flex-none rounded-full ${isActive ? "bg-accent-700" : "bg-line-300"}`}
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium text-ink-900">
+                            {category.label}
+                          </span>
+                          {category.count !== undefined && (
+                            <span className="block text-xs text-ink-500">
+                              {category.count} {category.count === 1 ? "dish" : "dishes"}
+                            </span>
+                          )}
+                        </span>
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="grid flex-none place-items-center text-accent-700"
+                          >
+                            <CheckIcon size={16} />
+                          </span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </>,
+          layer ?? document.body
+        )}
     </div>
   );
 }
@@ -555,6 +755,7 @@ export function OrderMenuSection({
   variantChoice,
   onVariantChange,
   onAdd,
+  layout,
 }: {
   category: MenuCategory;
   currency: string | null;
@@ -562,7 +763,16 @@ export function OrderMenuSection({
   onVariantChange: (itemId: string, name: string) => void;
   /** Add a dish with the diner's current picks for its option groups. */
   onAdd: (item: MenuItem, selections: OptionSelection[]) => void;
+  /**
+   * Dish appearance for this section. The lab's feature + list and
+   * printed list are omitted (see schema). An explicit prop wins;
+   * otherwise the restaurant's diner look decides, so the live page and
+   * every preview share one answer.
+   */
+  layout?: DinerDishLayout;
 }) {
+  const { dishLayout } = useDinerLook();
+  const resolvedLayout = layout ?? dishLayout;
   // Per-item confirmation: pops on every tap, gone ~2s later. A fresh tap
   // dismisses the visible pop instantly and replays it, so rapid taps
   // never stack or linger. Removal is timer-driven (animation end is
@@ -654,6 +864,269 @@ export function OrderMenuSection({
         hideFlash(itemId);
       }, 2000);
     });
+  }
+  const customizeSheet = customizing && (
+    <CustomizeSheet
+      item={customizing}
+      variantName={customizingVariantName}
+      basePrice={customizingPrice}
+      currency={currency}
+      picks={optionChoice[customizing.id] ?? []}
+      error={optionError[customizing.id] ?? null}
+      onToggle={(groupName, choiceName) => togglePick(customizing, groupName, choiceName)}
+      onConfirm={() => confirmCustomizing(customizing, optionChoice[customizing.id] ?? [])}
+      onClose={() => setCustomizingId(null)}
+    />
+  );
+  /** Per-item derived view shared by every dish layout: pricing, picks,
+      photo and labels are computed once so rows/grid/carousel cannot drift. */
+  function itemView(item: MenuItem) {
+    const soldOut = item.available === false;
+    const dietaryLabels = dedupeDietaryLabels(item.dietaryLabels);
+    const variantName = variantChoice[item.id] ?? item.variants[0]?.name ?? null;
+    const variant = variantName
+      ? item.variants.find((candidate) => candidate.name === variantName)
+      : null;
+    const price = variant ? variant.price : item.price;
+    const picks = optionChoice[item.id] ?? [];
+    const livePrice = priceWithOptions(price, item, picks);
+    const addAccessibilityLabel =
+      livePrice === null
+        ? `Add ${item.name}`
+        : `Add ${item.name} · ${formatPreviewPrice(livePrice, null, currency)}`;
+    const photo = itemImageCopy(item.image);
+    return {
+      soldOut,
+      dietaryLabels,
+      variantName,
+      variant,
+      price,
+      picks,
+      livePrice,
+      addAccessibilityLabel,
+      photo,
+    };
+  }
+  function renderAddControl(item: MenuItem) {
+    const view = itemView(item);
+    const tick = flash[item.id] ?? 0;
+    return (
+      <span className="relative inline-flex flex-none items-center">
+        {tick > 0 && (
+          <span
+            key={tick}
+            aria-hidden="true"
+            className="added-flash absolute top-1/2 right-10 -translate-y-1/2 rounded-full bg-accent-800 px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-on-accent shadow pointer-events-none z-10"
+          >
+            Added ✓
+          </span>
+        )}
+        <button
+          type="button"
+          disabled={view.soldOut}
+          aria-label={view.addAccessibilityLabel}
+          onClick={() => {
+            if (item.options.length === 0) {
+              onAdd(item, view.picks);
+              bumpFlash(item.id);
+              return;
+            }
+            setCustomizingId(item.id);
+          }}
+          className="grid h-8 w-8 place-items-center rounded-full bg-accent-700 text-on-accent transition-all hover:bg-accent-800 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+        >
+          <PlusIcon size={16} />
+        </button>
+      </span>
+    );
+  }
+  function renderVariantPicker(item: MenuItem, variantName: string | null) {
+    if (item.variants.length === 0) return null;
+    return (
+      <label className="inline-block max-w-full text-xs text-ink-600">
+        <span className="sr-only">Size for {item.name}</span>
+        <select
+          value={variantName ?? ""}
+          onChange={(event) => onVariantChange(item.id, event.target.value)}
+          className="max-w-full rounded-full border border-line-300 bg-surface-base px-3 py-1 text-xs text-ink-700 focus:border-accent-700 focus:outline-none"
+        >
+          {item.variants.map((option) => (
+            <option key={option.name} value={option.name}>
+              {option.name}
+              {option.price !== null
+                ? ` — ${formatPreviewPrice(option.price, null, currency)}`
+                : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+  function renderDietChips(labels: string[]) {
+    if (labels.length === 0) return null;
+    return (
+      <div className="flex flex-wrap gap-1">
+        {labels.map((label) => (
+          <span
+            key={label}
+            className="rounded-full bg-surface-100 px-2 py-0.5 text-[11px] font-medium text-ink-700"
+          >
+            {label}
+          </span>
+        ))}
+      </div>
+    );
+  }
+  function renderMediaSlot(photo: ReturnType<typeof itemImageCopy>, sizeClass: string) {
+    return (
+      <div
+        className={`grid place-items-center overflow-hidden bg-surface-100 ${photo ? "" : "dish-photo-fallback"} ${sizeClass}`}
+        // The dot texture is the `line` role token used as a pattern wash
+        // — no new colour, just the token drawn as dots because Tailwind
+        // has no dotted-background utility.
+        style={
+          photo
+            ? undefined
+            : {
+                backgroundImage:
+                  "radial-gradient(circle, var(--color-line-200) 1px, transparent 1.3px)",
+                backgroundSize: "10px 10px",
+              }
+        }
+      >
+        {photo ? (
+          // eslint-disable-next-line @next/next/no-img-element -- dish photo served straight from the CDN at its stored size; the optimizer must never touch it
+          <img
+            src={photo.url}
+            alt=""
+            width={photo.width}
+            height={photo.height}
+            loading="lazy"
+            decoding="async"
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <PlateIcon size={34} className="text-ink-400" />
+        )}
+      </div>
+    );
+  }
+  if (resolvedLayout === "rows") {
+    return (
+      <section
+        aria-label={category.name}
+        className="diner-menu-section overflow-hidden bg-surface-base sm:rounded-2xl sm:border sm:border-line-200"
+      >
+        <CategoryHeading category={category} />
+        <ul className="divide-y divide-line-100">
+          {category.items.map((item) => {
+            const view = itemView(item);
+            const textFirst = !view.photo && !hasPhoto;
+            return (
+              <li
+                key={item.id}
+                className={`flex items-center gap-3 px-5 py-3 ${view.soldOut ? "opacity-60" : ""}`}
+              >
+                {!textFirst && (
+                  <div className="h-11 w-11 flex-none self-start overflow-hidden rounded-xl bg-surface-100">
+                    {view.photo ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- dish photo served straight from the CDN at its stored size; the optimizer must never touch it
+                      <img
+                        src={view.photo.url}
+                        alt=""
+                        width={view.photo.width}
+                        height={view.photo.height}
+                        loading="lazy"
+                        decoding="async"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span
+                        aria-hidden="true"
+                        className="grid h-full w-full place-items-center text-lg font-bold text-ink-400"
+                      >
+                        {item.name.trim().charAt(0).toUpperCase() || "?"}
+                      </span>
+                    )}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="flex items-center gap-2 font-medium text-ink-900">
+                    <span className="min-w-0 flex-1 truncate text-sm leading-snug">
+                      {item.name}
+                    </span>
+                    {view.soldOut && (
+                      <span className="shrink-0 rounded-full bg-surface-200 px-2 py-0.5 text-[11px] font-semibold text-ink-600">
+                        Sold out
+                      </span>
+                    )}
+                  </p>
+                  {item.description && (
+                    <p className="mt-0.5 truncate text-xs leading-relaxed text-ink-600">
+                      {item.description}
+                    </p>
+                  )}
+                  {item.options.length > 0 && <CustomizableHint item={item} />}
+                  {renderDietChips(view.dietaryLabels)}
+                  {renderVariantPicker(item, view.variantName)}
+                  <p className="mt-1 text-sm font-semibold tabular-nums text-ink-900">
+                    {formatPreviewPrice(view.livePrice, null, currency)}
+                  </p>
+                </div>
+                <div className="flex flex-none items-center">{renderAddControl(item)}</div>
+              </li>
+            );
+          })}
+        </ul>
+        {customizeSheet}
+      </section>
+    );
+  }
+  if (resolvedLayout === "grid") {
+    return (
+      <section
+        aria-label={category.name}
+        className="diner-menu-section overflow-hidden bg-surface-base sm:rounded-2xl sm:border sm:border-line-200"
+      >
+        <CategoryHeading category={category} />
+        <div className="grid grid-cols-2 gap-3 px-5 py-3">
+          {category.items.map((item) => {
+            const view = itemView(item);
+            const textFirst = !view.photo && !hasPhoto;
+            return (
+              <article
+                key={item.id}
+                className={`flex min-w-0 flex-col overflow-hidden rounded-xl border border-line-200 bg-surface-base ${view.soldOut ? "opacity-60" : ""}`}
+              >
+                {!textFirst && renderMediaSlot(view.photo, "aspect-[4/3]")}
+                <div className="flex flex-1 flex-col gap-1 p-2.5">
+                  <p className="flex items-center gap-2 font-medium text-ink-900">
+                    <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug">
+                      {item.name}
+                    </span>
+                    {view.soldOut && (
+                      <span className="shrink-0 rounded-full bg-surface-200 px-2 py-0.5 text-[11px] font-semibold text-ink-600">
+                        Sold out
+                      </span>
+                    )}
+                  </p>
+                  {item.options.length > 0 && <CustomizableHint item={item} />}
+                  {renderDietChips(view.dietaryLabels)}
+                  {renderVariantPicker(item, view.variantName)}
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-1">
+                    <p className="text-sm font-semibold tabular-nums text-ink-900">
+                      {formatPreviewPrice(view.livePrice, null, currency)}
+                    </p>
+                    {renderAddControl(item)}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+        {customizeSheet}
+      </section>
+    );
   }
   return (
     <section
@@ -858,19 +1331,7 @@ export function OrderMenuSection({
           })}
         </ScrollArrowStrip>
       </div>
-      {customizing && (
-        <CustomizeSheet
-          item={customizing}
-          variantName={customizingVariantName}
-          basePrice={customizingPrice}
-          currency={currency}
-          picks={optionChoice[customizing.id] ?? []}
-          error={optionError[customizing.id] ?? null}
-          onToggle={(groupName, choiceName) => togglePick(customizing, groupName, choiceName)}
-          onConfirm={() => confirmCustomizing(customizing, optionChoice[customizing.id] ?? [])}
-          onClose={() => setCustomizingId(null)}
-        />
-      )}
+      {customizeSheet}
     </section>
   );
 }
