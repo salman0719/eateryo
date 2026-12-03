@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SaveState } from "@/components/menu-editor/menu-editor";
-import { saveLocalDraft } from "@/features/menu/local-draft";
+import { readMenuById, saveLocalDraft } from "@/features/menu/local-draft";
 import {
   downloadTextFile,
   menuFilename,
@@ -13,14 +13,7 @@ import {
 } from "@/features/menu/import-export";
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
-import {
-  cacheMenu,
-  deleteMenu,
-  getMenu,
-  listMenus,
-  saveMenu,
-  StorageError,
-} from "@/features/menu/storage";
+import { cacheMenu, deleteMenu, listMenus, saveMenu, StorageError } from "@/features/menu/storage";
 import {
   decideHeal,
   getDraftOrigin,
@@ -154,8 +147,10 @@ export function useActiveMenu(options: ActiveMenuOptions) {
    * Push interrupted work from closed menus after a same-account return.
    * Only rows stamped to this account whose server revision is untouched
    * are pushed; anything diverged on both sides waits for the next open,
-   * which raises the explicit conflict choice instead. Best-effort: every
-   * failure mode leaves the browser copy alone for the offer/manual path.
+   * which raises the explicit conflict choice instead. Reads across both
+   * locations, so a stamped slot draft kept after a skipped claim heals
+   * like any cached row. Best-effort: every failure mode leaves the
+   * browser copy alone for the offer/manual path.
    */
   async function healStampedDrafts() {
     const actor = accountKeyRef.current;
@@ -171,7 +166,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       if (docRef.current?.id === origin.menuId) continue;
       if (!accessCan(menuAccessRef.current.get(origin.menuId), "menus.write")) continue;
       try {
-        const local = await getMenu(origin.menuId);
+        const local = await readMenuById(origin.menuId);
         const server = await fetchServerMenu(origin.menuId);
         const healedLocalHash = menuContentHash(local);
         if (sameMenuContent(server.doc, local)) {
