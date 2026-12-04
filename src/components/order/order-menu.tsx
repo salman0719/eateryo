@@ -236,7 +236,7 @@ export function DinerCoverHeader({
           />
         )}
         {tableLabel && (
-          <span className="absolute top-3 right-3 rounded-full bg-surface-base px-3 py-1 text-xs font-semibold text-ink-900">
+          <span className="absolute top-3 right-3 rounded-full border border-line-300 bg-surface-base px-3 py-1 text-xs font-semibold text-ink-900 shadow-sm">
             {formatTableLabel(tableLabel)}
           </span>
         )}
