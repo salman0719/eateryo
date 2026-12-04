@@ -148,7 +148,7 @@ export function AppShell() {
     accountMenusSettledRef,
     refreshLibrary,
     reportLibraryError,
-    mergeAccountMenus,
+    refreshAccountMenus,
     retryAccountCheck,
     resetAccountAnswer,
     rememberMenuCafe,
@@ -516,7 +516,7 @@ export function AppShell() {
     await flushSave();
     clearImage();
     await refreshLibrary();
-    void mergeAccountMenus(activeRestaurantId);
+    void refreshAccountMenus(activeRestaurantId);
     navigate({ screen: "library" }, { flushCurrent: false });
   }
 

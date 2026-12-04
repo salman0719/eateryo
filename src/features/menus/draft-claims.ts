@@ -94,7 +94,7 @@ export function useDraftClaims({
     serverMenusFor,
     serverMenusReadFailedFor,
     refreshLibrary,
-    mergeAccountMenus,
+    refreshAccountMenus,
     addServerId,
     setMenuAccessFor,
     rememberMenuCafe,
@@ -299,7 +299,7 @@ export function useDraftClaims({
       // No notice: sign-in claims the drafts silently — the rows simply
       // appear in My menus, and a stranded row retries next sign-in.
       await refreshLibrary();
-      void mergeAccountMenus(activeRestaurantId);
+      void refreshAccountMenus(activeRestaurantId);
     } catch {
       setClaimError(
         "We couldn't read the menus saved in this browser. They are still here — they will join your account the next time you sign in."
@@ -397,7 +397,7 @@ export function useDraftClaims({
       // Silent by design: the emailed link already promised this menu joins
       // the account, so no banner celebrates it.
       await refreshLibrary();
-      void mergeAccountMenus(activeRestaurantId);
+      void refreshAccountMenus(activeRestaurantId);
     } catch {
       setClaimError(
         "We couldn't add your menu to your account. It is still saved in this browser — it will join your account the next time you sign in."

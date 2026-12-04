@@ -35,7 +35,7 @@ export type PublicationOptions = {
 
 export function usePublication(options: PublicationOptions) {
   const { signedIn, accountKey, active } = useWorkspace();
-  const { serverIdsRef, accountMenusSettledRef, addServerId, refreshLibrary, mergeAccountMenus } =
+  const { serverIdsRef, accountMenusSettledRef, addServerId, refreshLibrary, refreshAccountMenus } =
     useLibrary();
 
   /** Session answers for async work that finishes after an await. */
@@ -259,7 +259,7 @@ export function usePublication(options: PublicationOptions) {
         // succeeded, so this must not surface as a failure.
       }
     })();
-    void mergeAccountMenus(activeRestaurantId);
+    void refreshAccountMenus(activeRestaurantId);
     void refreshLibrary();
     options.onPublishedMenu(menuId);
   }

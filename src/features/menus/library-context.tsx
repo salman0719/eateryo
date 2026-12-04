@@ -16,16 +16,10 @@ import {
   migrateLegacyAnonymousDraftsToSlot,
 } from "@/features/menu/local-draft";
 import type { MenuDocument } from "@/features/menu/schema";
-import { cacheMenu, listMenus, StorageError, type MenuSummary } from "@/features/menu/storage";
-import {
-  getDraftOrigin,
-  listDraftOrigins,
-  menuContentHash,
-  refreshDraftSync,
-  type DraftOrigin,
-} from "@/features/menus/draft-origins";
+import { menuSummaryFromDoc, StorageError, type MenuSummary } from "@/features/menu/storage";
+import { listDraftOrigins, type DraftOrigin } from "@/features/menus/draft-origins";
 import { fetchCafeMenus, fetchServerMenu } from "@/features/menus/sync";
-import { accessCan, menuAccessById, type MenuAccess } from "@/features/tenancy/access";
+import { menuAccessById, type MenuAccess } from "@/features/tenancy/access";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 
 /**
@@ -71,8 +65,8 @@ export type LibraryValue = {
   refreshLibrary(): Promise<void>;
   /** Report a storage failure the library's surfaces should show. */
   reportLibraryError(message: string | null): void;
-  /** Merge the acting café's account menus into the local library. */
-  mergeAccountMenus(restaurantId: string | null): Promise<void>;
+  /** Re-read the acting café's account menus into the library. */
+  refreshAccountMenus(restaurantId: string | null): Promise<void>;
   /** The account read failed: drop back to "not read yet" and retry. */
   retryAccountCheck(): void;
   /** Sign-out: the ids and the read that produced them reset together. */
@@ -123,8 +117,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   /** Which account+café this provider has already read. */
   const mergedCafeRef = useRef<string | null>(null);
-  /** Deduplicates concurrent account merges. */
+  /** Deduplicates concurrent account reads. */
   const mergeRef = useRef<Promise<void> | null>(null);
+  /** The café the shell acts in, for session-async re-reads. */
+  const activeRestaurantRef = useRef<string | null>(active?.restaurantId ?? null);
+  useEffect(() => {
+    activeRestaurantRef.current = active?.restaurantId ?? null;
+  }, [active?.restaurantId]);
 
   /** Session answers for async work that outlives the render that decided it. */
   const signedInRef = useRef(signedIn);
@@ -211,7 +210,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       if (!signedInRef.current) {
         setMenus(slot ? [localDraftSummary(slot)] : []);
       } else {
-        setMenus(await listMenus());
+        await refreshAccountMenus(activeRestaurantRef.current);
       }
       setOriginList(await listDraftOrigins());
       setStorageDown(false);
@@ -223,6 +222,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     } finally {
       setLibraryLoading(false);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshAccountMenus is render-scoped on purpose: the café-keyed effect guards repeat runs, and listing it would re-create this callback every render
   }, []);
 
   /**
@@ -235,7 +235,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setServerMenusReadFailedFor(null);
     setServerMenusReadFor(null);
     accountMenusSettledRef.current = null;
-    void mergeAccountMenus(active?.restaurantId ?? null);
+    void refreshAccountMenus(active?.restaurantId ?? null);
   }
 
   /** The account's answer about the library is no longer true. */
@@ -250,14 +250,13 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   }
 
   /**
-   * Merge the account's menus into the local library (signed in only). A
-   * menu that exists only on the server — moved from another device — is
-   * downloaded and cached locally once, so the library lists and opens it
-   * anywhere; afterwards it behaves like any local menu, reconciled with
-   * the server revision on open. Best-effort: offline or a server DB that
-   * is unavailable leaves the local library standing alone.
+   * Re-read the acting café's account menus into the library (signed in
+   * only). Server-only: each row's summary is built from a live fetch —
+   * nothing is cached, so a menu moved from another device simply appears.
+   * Best-effort: offline or a server DB that is unavailable leaves the
+   * last list standing alone.
    */
-  async function mergeAccountMenus(restaurantId: string | null) {
+  async function refreshAccountMenus(restaurantId: string | null) {
     if (!signedInRef.current || mergeRef.current) return;
     // Café-keyed: the library is one café's list, so the read names the café.
     // Until it resolves the keyed effect re-runs; an account with no café is
@@ -300,75 +299,38 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           }
         }
         replaceMenuAccess(accessById);
-        const localIds = new Set((await listMenus()).map((menu) => menu.id));
-        let cachedAny = false;
-        let originsChanged = false;
+        // Summaries come from live reads: one fetch per row, nothing
+        // cached. A row the caller may not read keeps its server summary
+        // but contributes no counts; the open path fetches it fresh.
+        const summaries: MenuSummary[] = [];
         for (const summary of serverMenus) {
-          // A member without the draft grant must never open a cached draft:
-          // replace it with the live snapshot before it can be read. This is
-          // the cache half of the server-side projection (the API already
-          // refuses to send the draft).
+          if (!signedInRef.current) return;
           if (!summary.access.capabilities.includes("menus.read_draft")) {
-            try {
-              const full = await fetchServerMenu(summary.id);
-              await cacheMenu({ ...full.doc, updatedAt: full.updatedAt });
-              cachedAny = true;
-            } catch {
-              // One unreadable row never blocks the rest; the next refresh
-              // retries it.
-            }
-            continue;
-          }
-          if (localIds.has(summary.id)) {
-            // Backfill: this row is provably the account's (same id on the
-            // server) but was never marked — signed out, it would resurface
-            // as an anonymous draft. The agreed revision comes from the
-            // server, so a later return heals instead of conflicting.
-            // Staff rows and someone else's cache are never touched.
-            if (!accessCan(menuAccessRef.current.get(summary.id), "menus.write")) continue;
-            const backfillActor = accountKeyRef.current;
-            if (!backfillActor) continue;
-            try {
-              const origin = await getDraftOrigin(summary.id).catch(() => undefined);
-              if (origin) continue;
-              if (!signedInRef.current) continue;
-              const full = await fetchServerMenu(summary.id);
-              if (!signedInRef.current) continue;
-              await refreshDraftSync(
-                summary.id,
-                backfillActor,
-                full.updatedAt,
-                menuContentHash(full.doc)
-              );
-              originsChanged = true;
-            } catch {
-              // One unreadable row never blocks the rest; the next sign-in
-              // retries it.
-            }
+            summaries.push({
+              id: summary.id,
+              title: summary.title,
+              currency: summary.currency,
+              updatedAt: summary.updatedAt,
+              categoryCount: 0,
+              itemCount: 0,
+              corrupt: false,
+            });
             continue;
           }
           try {
             const full = await fetchServerMenu(summary.id);
-            await cacheMenu(full.doc);
-            const mergeActor = accountKeyRef.current;
-            if (mergeActor)
-              await refreshDraftSync(
-                summary.id,
-                mergeActor,
-                full.updatedAt,
-                menuContentHash(full.doc)
-              );
-            cachedAny = true;
+            if (!signedInRef.current) return;
+            summaries.push(menuSummaryFromDoc(full.doc));
           } catch {
-            // One failed download never blocks the rest; the menu stays in
+            // One unreadable row never blocks the rest; the menu stays in
             // the account and the next refresh retries it.
           }
         }
-        if (cachedAny) setMenus(await listMenus());
-        if (originsChanged) setOriginList(await listDraftOrigins());
+        summaries.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
+        setMenus(summaries);
       } catch {
         // Signed out mid-flight, offline, or the server DB is unavailable:
-        // the local library stands alone. Remember that the read failed so
+        // the last list stands alone. Remember that the read failed so
         // the claim gate can settle as unknown instead of waiting forever.
         mergedCafeRef.current = null;
         if (signedInRef.current && accountKeyRef.current) {
@@ -427,6 +389,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // Deferred like the other account reads: the effect must not set state
       // synchronously while rendering the frame that decided it.
       void Promise.resolve().then(() => {
+        setMenus([]);
         replaceServerIds(new Set());
         replaceMenuAccess(new Map());
         setServerMenusFor(accountKey);
@@ -449,10 +412,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     setServerMenusReadFor(null);
     setServerMenusReadFailedFor(null);
     accountMenusSettledRef.current = null;
-    // Chain onto a merge left over from the previous café instead of letting
+    // Chain onto a read left over from the previous café instead of letting
     // the dedupe swallow this one (001).
-    void (mergeRef.current ?? Promise.resolve()).then(() => mergeAccountMenus(active.restaurantId));
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- mergeAccountMenus is intentionally render-scoped: listing it would re-run this café-keyed effect every render, and the mergedCafeRef key guard already dedupes repeat runs
+    void (mergeRef.current ?? Promise.resolve()).then(() =>
+      refreshAccountMenus(active.restaurantId)
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refreshAccountMenus is intentionally render-scoped: listing it would re-run this café-keyed effect every render, and the mergedCafeRef key guard already dedupes repeat runs
   }, [accountKey, active, signedIn, pending]);
 
   const value: LibraryValue = {
@@ -475,7 +440,7 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
     accountMenusReadFailedRef,
     refreshLibrary,
     reportLibraryError: setLibraryError,
-    mergeAccountMenus,
+    refreshAccountMenus,
     retryAccountCheck,
     resetAccountAnswer,
     replaceServerIds,

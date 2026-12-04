@@ -63,6 +63,19 @@ function storageError(operation: string, error: unknown): StorageError {
   );
 }
 
+/** Library summary for a validated document (server reads build the list). */
+export function menuSummaryFromDoc(doc: MenuDocument): MenuSummary {
+  return {
+    id: doc.id,
+    title: doc.title,
+    currency: doc.currency,
+    updatedAt: doc.updatedAt,
+    categoryCount: doc.categories.length,
+    itemCount: doc.categories.reduce((sum, c) => sum + c.items.length, 0),
+    corrupt: false,
+  };
+}
+
 function toSummary(id: string, record: unknown): MenuSummary {
   const parsed = menuDocumentSchema.safeParse(record);
   if (!parsed.success) {
