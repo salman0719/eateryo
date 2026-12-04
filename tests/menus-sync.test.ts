@@ -19,6 +19,7 @@ import { createSampleMenuDocument } from "@/features/menu/sample-menu";
  * failure degrading to `unavailable` — never a crash, never a silent write.
  */
 
+const sampleDoc = createSampleMenuDocument();
 const serverMenuPayload = {
   menu: {
     id: "menu-1",
@@ -30,7 +31,9 @@ const serverMenuPayload = {
     createdAt: "2026-10-18T05:00:00.000Z",
     updatedAt: "2026-10-18T06:00:00.000Z",
     access: { role: "owner", capabilities: ["menus.read", "menus.write"] },
-    doc: createSampleMenuDocument(),
+    categoryCount: sampleDoc.categories.length,
+    itemCount: sampleDoc.categories.reduce((sum, category) => sum + category.items.length, 0),
+    doc: sampleDoc,
   },
 };
 
@@ -124,6 +127,11 @@ describe("fetchCafeMenus", () => {
     const cafe = await fetchCafeMenus("r-1");
     expect(cafe.workspace.id).toBe("r-1");
     expect(cafe.menus[0]?.restaurantId).toBe("r-1");
+    // Counts ride the list: the library renders them with no per-row fetch.
+    expect(cafe.menus[0]).toMatchObject({
+      categoryCount: serverMenuPayload.menu.categoryCount,
+      itemCount: serverMenuPayload.menu.itemCount,
+    });
     expect(fetchMock).toHaveBeenCalledWith("/api/restaurants/r-1/menus", undefined);
   });
 

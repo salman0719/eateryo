@@ -13,7 +13,7 @@ import {
 import { getLocalDraft } from "@/features/menu/local-draft";
 import type { MenuDocument } from "@/features/menu/schema";
 import { menuSummaryFromDoc, StorageError, type MenuSummary } from "@/features/menu/storage";
-import { fetchCafeMenus, fetchServerMenu } from "@/features/menus/sync";
+import { fetchCafeMenus } from "@/features/menus/sync";
 import { menuAccessById, type MenuAccess } from "@/features/tenancy/access";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 
@@ -281,33 +281,23 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
           }
         }
         replaceMenuAccess(accessById);
-        // Summaries come from live reads: one fetch per row, nothing
-        // cached. A row the caller may not read keeps its server summary
-        // but contributes no counts; the open path fetches it fresh.
-        const summaries: MenuSummary[] = [];
-        for (const summary of serverMenus) {
-          if (!signedInRef.current) return;
-          if (!summary.access.capabilities.includes("menus.read_draft")) {
-            summaries.push({
-              id: summary.id,
-              title: summary.title,
-              currency: summary.currency,
-              updatedAt: summary.updatedAt,
-              categoryCount: 0,
-              itemCount: 0,
-              corrupt: false,
-            });
-            continue;
-          }
-          try {
-            const full = await fetchServerMenu(summary.id);
-            if (!signedInRef.current) return;
-            summaries.push(menuSummaryFromDoc(full.doc));
-          } catch {
-            // One unreadable row never blocks the rest; the menu stays in
-            // the account and the next refresh retries it.
-          }
-        }
+        // Counts ride the list: the server projects them from the document
+        // the row already selected, so one read fills the whole library.
+        // A row the caller may not read keeps its server summary but
+        // contributes no counts; the open path fetches it fresh.
+        const summaries: MenuSummary[] = serverMenus.map((summary) => ({
+          id: summary.id,
+          title: summary.title,
+          currency: summary.currency,
+          updatedAt: summary.updatedAt,
+          categoryCount: summary.access.capabilities.includes("menus.read_draft")
+            ? summary.categoryCount
+            : 0,
+          itemCount: summary.access.capabilities.includes("menus.read_draft")
+            ? summary.itemCount
+            : 0,
+          corrupt: false,
+        }));
         summaries.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
         setMenus(summaries);
       } catch {

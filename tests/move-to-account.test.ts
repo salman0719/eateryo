@@ -55,6 +55,11 @@ function stubServer(state: ServerState, options: { offline?: boolean } = {}): vo
             access: { role: "owner", capabilities: ["menus.read", "menus.write"] },
             createdAt: body.doc.updatedAt,
             updatedAt: body.doc.updatedAt,
+            categoryCount: body.doc.categories.length,
+            itemCount: body.doc.categories.reduce(
+              (sum: number, category: { items: unknown[] }) => sum + category.items.length,
+              0
+            ),
             doc: body.doc,
           },
         }),

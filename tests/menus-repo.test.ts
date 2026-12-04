@@ -70,6 +70,12 @@ describe("menu repo", () => {
     const list = await listMenusForUser(db, ownerA);
     expect(list.map((m) => m.id)).toEqual(["menu-import-1"]);
     expect(list[0]?.access.role).toBe("owner");
+    // Counts ride the list: the draft's own categories and dishes, no
+    // per-row fetch needed to render them.
+    expect(list[0]).toMatchObject({
+      categoryCount: doc.categories.length,
+      itemCount: doc.categories.reduce((sum, category) => sum + category.items.length, 0),
+    });
   });
 
   it("refuses to create over an existing id (import skips existing)", async () => {
@@ -146,6 +152,14 @@ describe("menu repo", () => {
     expect(stillLive.title).toBe(doc.title);
     expect(stillLive.doc.title).toBe(doc.title);
     expect((await listMenusForUser(db, staff))[0]?.title).toBe(doc.title);
+    // A published-only reader's counts come from the live snapshot, never
+    // the draft the owner kept editing.
+    expect(await listMenusForUser(db, staff)).toMatchObject([
+      {
+        categoryCount: doc.categories.length,
+        itemCount: doc.categories.reduce((sum, category) => sum + category.items.length, 0),
+      },
+    ]);
 
     // Writes still do not.
     await expect(

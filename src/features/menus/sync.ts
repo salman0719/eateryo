@@ -42,6 +42,10 @@ export const serverMenuSummarySchema = z.object({
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   access: membershipAccessSchema,
+  // Counts of the projected document, so the library never fetches a full
+  // menu per row just to render "N categories · M items".
+  categoryCount: z.number().int().nonnegative(),
+  itemCount: z.number().int().nonnegative(),
 });
 
 /** A full server menu: summary fields plus the canonical document. */
