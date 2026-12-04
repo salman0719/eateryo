@@ -13,7 +13,7 @@ import {
 } from "@/features/menu/import-export";
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
-import { deleteMenu, listMenus, StorageError } from "@/features/menu/storage";
+import { StorageError } from "@/features/menu/storage";
 import { useLibrary } from "@/features/menus/library-context";
 import { decideMenuMembership } from "@/features/menus/membership";
 import { forgetPendingNewMenu, isPendingNewMenu } from "@/features/menus/routed-doc";
@@ -135,25 +135,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
   }, []);
 
   // --- Filing a menu ------------------------------------------------------
-
-  /**
-   * Single offline menu invariant: after a signed-out save, any other rows
-   * are superseded — their replacement was confirmed where the flow began.
-   * Best-effort: a failed prune leaves the extra row for the next save.
-   */
-  async function pruneSignedOutOthers(keepId: string) {
-    if (signedInRef.current) return;
-    try {
-      const all = await listMenus();
-      await Promise.all(
-        all
-          .filter((menu) => menu.id !== keepId)
-          .map((menu) => deleteMenu(menu.id).catch(() => undefined))
-      );
-    } catch {
-      // The next save retries; the extra row stays visible meanwhile.
-    }
-  }
 
   /**
    * Server-only creation (signed-in): a new menu is a cloud copy, never a
@@ -746,7 +727,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     flushSave,
     ensureServerTarget,
     adoptServerDraft,
-    pruneSignedOutOthers,
     handleLoadServerVersion,
     handleKeepMyVersion,
     handleExportJson,

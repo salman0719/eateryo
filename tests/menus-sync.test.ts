@@ -6,6 +6,7 @@ import {
   fetchCafeMenus,
   fetchServerMenu,
   fetchServerMenus,
+  menuContentHash,
   SyncError,
   updateServerMenu,
 } from "@/features/menus/sync";
@@ -195,5 +196,24 @@ describe("deleteServerMenu", () => {
 
     await expect(deleteServerMenu("menu-1")).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledWith("/api/menus/menu-1", { method: "DELETE" });
+  });
+});
+
+describe("menuContentHash", () => {
+  it("hashes content identically regardless of key order", () => {
+    const doc = createSampleMenuDocument();
+    const reordered = JSON.parse(
+      JSON.stringify({
+        updatedAt: doc.updatedAt,
+        currency: doc.currency,
+        title: doc.title,
+        id: doc.id,
+        categories: doc.categories,
+      })
+    );
+    expect(menuContentHash({ ...doc, id: reordered.id })).toBe(
+      menuContentHash({ ...doc, ...reordered })
+    );
+    expect(menuContentHash({ ...doc, title: "Changed" })).not.toBe(menuContentHash(doc));
   });
 });

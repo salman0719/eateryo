@@ -13,15 +13,7 @@
 
 import { idbDelete, idbGet, idbPut, IMAGES_STORE, LOCAL_DRAFT_STORE, tx } from "./indexeddb";
 import { menuDocumentSchema, type MenuDocument } from "./schema";
-import {
-  deleteMenu,
-  getImage,
-  getMenu,
-  listMenus,
-  StorageError,
-  type MenuSummary,
-  type StoredImage,
-} from "./storage";
+import { getImage, StorageError, type StoredImage } from "./storage";
 
 /** The only record key in the slot store. */
 export const LOCAL_DRAFT_SLOT = "draft";
@@ -133,100 +125,14 @@ export async function getLocalDraftById(id: string): Promise<MenuDocument> {
 }
 
 /**
- * Read a menu by id across both locations: account caches first, then the
- * signed-out slot. Lets route opens, resume and the claim keep working while
- * the signed-out library lives in the slot.
+ * Read a source photo by menu id: an editor photo saved under its own id,
+ * else the slot draft's photo when the id matches it. A missing photo is
+ * null, not an error.
  */
-export async function readMenuById(id: string): Promise<MenuDocument> {
-  try {
-    return await getMenu(id);
-  } catch (error) {
-    if (!(error instanceof StorageError) || error.code !== "not_found") throw error;
-    return getLocalDraftById(id);
-  }
-}
-
-/** Read a source photo by menu id across both locations (slot is fixed-key). */
 export async function readImageById(menuId: string): Promise<StoredImage | null> {
-  // A missing photo is null, not an error — only then is the slot consulted.
   const direct = await getImage(menuId).catch(() => null);
   if (direct) return direct;
   const draft = await getLocalDraft().catch(() => null);
   if (!draft || draft.id !== menuId) return null;
   return getLocalDraftImage().catch(() => null);
-}
-
-/** Library summary for the slot draft. */
-export function localDraftSummary(doc: MenuDocument): MenuSummary {
-  return {
-    id: doc.id,
-    title: doc.title,
-    currency: doc.currency,
-    updatedAt: doc.updatedAt,
-    categoryCount: doc.categories.length,
-    itemCount: doc.categories.reduce((sum, c) => sum + c.items.length, 0),
-    corrupt: false,
-  };
-}
-
-export interface SlotMigrationReport {
-  /** Id of the draft adopted into the slot, or null when there was none. */
-  adoptedId: string | null;
-  /** Anonymous rows removed from the multi-row store (adopted id included). */
-  droppedIds: string[];
-}
-
-/**
- * One-time fold of pre-slot browsers: every row in the retired multi-row
- * store goes away. The newest readable row becomes the slot draft when the
- * slot is empty; when the slot already holds a draft the legacy rows are
- * simply removed — the slot is newer by construction, and a row the account
- * already holds converges through the claim (skipped, then dissolved when
- * it carries nothing new). Unreadable rows are dropped — they can no longer
- * be opened, listed or claimed, so leaving them would strand invisible data.
- */
-export async function migrateLegacyMenuStore(): Promise<SlotMigrationReport> {
-  const summaries = await listMenus();
-  const legacyIds = summaries.map((menu) => menu.id);
-  if (legacyIds.length === 0) return { adoptedId: null, droppedIds: [] };
-
-  const slot = await getLocalDraft().catch(() => null);
-  if (slot) {
-    for (const id of legacyIds) {
-      await deleteMenu(id).catch(() => undefined);
-    }
-    return { adoptedId: null, droppedIds: legacyIds };
-  }
-
-  const readable: MenuDocument[] = [];
-  for (const id of legacyIds) {
-    try {
-      readable.push(await getMenu(id));
-    } catch {
-      // Unreadable: dropped below with the other superseded rows.
-    }
-  }
-  if (readable.length === 0) {
-    for (const id of legacyIds) {
-      await deleteMenu(id).catch(() => undefined);
-    }
-    return { adoptedId: null, droppedIds: legacyIds };
-  }
-
-  readable.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-  const newest = readable[0];
-  if (!newest) return { adoptedId: null, droppedIds: [] };
-  // The slot write must land before any row is removed — a failed adopt
-  // deletes nothing, and the next startup retries it.
-  await saveLocalDraft(newest);
-  try {
-    const image = await getImage(newest.id).catch(() => null);
-    if (image) await saveLocalDraftImage(image.blob);
-  } catch {
-    // The photo is optional; the draft is what matters.
-  }
-  for (const id of legacyIds) {
-    await deleteMenu(id).catch(() => undefined);
-  }
-  return { adoptedId: newest.id, droppedIds: legacyIds };
 }

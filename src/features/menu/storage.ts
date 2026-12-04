@@ -1,23 +1,13 @@
 /**
- * Menu persistence over IndexedDB. Browser-only — never import from server code.
- *
- * Every write validates with the canonical schema first, so corrupt data is
- * refused at the door. Reads validate too: outdated/malformed records surface
- * as explicit errors instead of crashing the UI.
+ * Browser photo persistence over IndexedDB. Browser-only — never import from
+ * server code. Menus themselves are server-only while signed in and live in
+ * the single signed-out slot otherwise (`local-draft.ts`); this module keeps
+ * only the image blobs neither of those owns: per-menu editor photos and
+ * the slot draft's source photo.
  */
 
-import {
-  idbDelete,
-  idbGet,
-  idbGetAll,
-  idbPut,
-  IMAGES_STORE,
-  isQuotaError,
-  MENUS_STORE,
-  tx,
-} from "./indexeddb";
-import { createMenuDocument } from "./menu-utils";
-import { menuDocumentSchema, type MenuDocument } from "./schema";
+import { idbDelete, idbGet, idbPut, IMAGES_STORE, isQuotaError, tx } from "./indexeddb";
+import type { MenuDocument } from "./schema";
 
 export type StorageErrorCode = "unavailable" | "quota" | "corrupt" | "not_found";
 
@@ -74,121 +64,6 @@ export function menuSummaryFromDoc(doc: MenuDocument): MenuSummary {
     itemCount: doc.categories.reduce((sum, c) => sum + c.items.length, 0),
     corrupt: false,
   };
-}
-
-function toSummary(id: string, record: unknown): MenuSummary {
-  const parsed = menuDocumentSchema.safeParse(record);
-  if (!parsed.success) {
-    return {
-      id,
-      title: "(unreadable record)",
-      currency: null,
-      updatedAt: "",
-      categoryCount: 0,
-      itemCount: 0,
-      corrupt: true,
-    };
-  }
-  const doc = parsed.data;
-  return {
-    id: doc.id,
-    title: doc.title,
-    currency: doc.currency,
-    updatedAt: doc.updatedAt,
-    categoryCount: doc.categories.length,
-    itemCount: doc.categories.reduce((sum, c) => sum + c.items.length, 0),
-    corrupt: false,
-  };
-}
-
-export async function listMenus(): Promise<MenuSummary[]> {
-  try {
-    const records = await tx(MENUS_STORE, "readonly", ([store]) => idbGetAll<unknown>(store));
-    return records
-      .map((record) => {
-        const id =
-          record !== null && typeof record === "object" && "id" in record
-            ? String((record as { id: unknown }).id)
-            : "unknown";
-        return toSummary(id, record);
-      })
-      .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
-  } catch (error) {
-    throw storageError("list saved menus", error);
-  }
-}
-
-export async function getMenu(id: string): Promise<MenuDocument> {
-  try {
-    const record = await tx(MENUS_STORE, "readonly", ([store]) => idbGet<unknown>(store, id));
-    if (record === undefined) {
-      throw new StorageError("not_found", "That menu no longer exists in this browser.");
-    }
-    const parsed = menuDocumentSchema.safeParse(record);
-    if (!parsed.success) {
-      throw new StorageError(
-        "corrupt",
-        "This saved menu is damaged or from an incompatible version and cannot be opened. Delete it or restore from a JSON backup."
-      );
-    }
-    return parsed.data;
-  } catch (error) {
-    throw storageError("open the menu", error);
-  }
-}
-
-export async function saveMenu(doc: MenuDocument): Promise<MenuDocument> {
-  const parsed = menuDocumentSchema.safeParse(doc);
-  if (!parsed.success) {
-    throw new StorageError("corrupt", "Refusing to save: the menu data is invalid.");
-  }
-  const stamped: MenuDocument = { ...parsed.data, updatedAt: new Date().toISOString() };
-  try {
-    await tx(MENUS_STORE, "readwrite", ([store]) => idbPut(store, stamped));
-    return stamped;
-  } catch (error) {
-    throw storageError("save the menu", error);
-  }
-}
-
-/**
- * Store a server-owned document as a local cache, preserving its `updatedAt`:
- * for synced menus the server clock is authoritative, so the library must
- * show the revision time, not the download time. Local saves (`saveMenu`)
- * keep stamping fresh timestamps for the editor's own edits.
- */
-export async function cacheMenu(doc: MenuDocument): Promise<MenuDocument> {
-  const parsed = menuDocumentSchema.safeParse(doc);
-  if (!parsed.success) {
-    throw new StorageError("corrupt", "Refusing to cache: the menu data is invalid.");
-  }
-  try {
-    await tx(MENUS_STORE, "readwrite", ([store]) => idbPut(store, parsed.data));
-    return parsed.data;
-  } catch (error) {
-    throw storageError("cache the menu", error);
-  }
-}
-
-export async function createMenu(title?: string): Promise<MenuDocument> {
-  return saveMenu(createMenuDocument(title?.trim() ? { title: title.trim() } : undefined));
-}
-
-export async function renameMenu(id: string, title: string): Promise<MenuDocument> {
-  const trimmed = title.trim();
-  if (!trimmed) throw new StorageError("corrupt", "Menu title must not be empty.");
-  const doc = await getMenu(id);
-  return saveMenu({ ...doc, title: trimmed });
-}
-
-export async function deleteMenu(id: string): Promise<void> {
-  try {
-    await tx([MENUS_STORE, IMAGES_STORE], "readwrite", ([menus, images]) =>
-      Promise.all([idbDelete(menus, id), idbDelete(images, id)]).then(() => undefined)
-    );
-  } catch (error) {
-    throw storageError("delete the menu", error);
-  }
 }
 
 export async function saveImage(menuId: string, blob: Blob): Promise<void> {

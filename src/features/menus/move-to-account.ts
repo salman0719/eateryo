@@ -1,23 +1,22 @@
 /**
- * "Move my menus to my account". Browser-only: it reads
- * local IndexedDB documents and creates server copies through the same
- * validated API the editor uses.
+ * "Move my menu to my account". Browser-only: it reads the signed-out
+ * slot draft and creates a server copy through the same validated API the
+ * editor uses.
  *
  * Contract:
- * - One-way: local data is never modified in place; the server gains
- *   copies. Callers dissolve rows the server just accepted; skipped rows
- *   (already there) stay for the heal.
- * - Idempotent-ish: each document keeps its local id, so re-running the
- *   move skips menus that already exist on the server (409 menu_exists)
- *   instead of duplicating them.
- * - Honest: damaged local records and per-menu API failures are reported
- *   per menu, never silently dropped, and one failure never aborts the
- *   rest of the batch.
+ * - One-way: the slot is never modified in place; the server gains a copy.
+ *   Callers dissolve the slot only for ids the server just accepted.
+ * - Idempotent-ish: the document keeps its slot id, so re-running the
+ *   move skips a menu that already exists on the server (409 menu_exists)
+ *   instead of duplicating it.
+ * - Honest: a damaged draft and API failures are reported, never silently
+ *   dropped.
  */
 
-import { getLocalDraft, readMenuById } from "@/features/menu/local-draft";
+import { getLocalDraft, LOCAL_DRAFT_SLOT } from "@/features/menu/local-draft";
+import { idbGet, LOCAL_DRAFT_STORE, tx } from "@/features/menu/indexeddb";
 import type { MenuDocument } from "@/features/menu/schema";
-import { listMenus } from "@/features/menu/storage";
+import { StorageError } from "@/features/menu/storage";
 
 import { createServerMenu, SyncError, type MembershipAccess } from "./sync";
 
@@ -87,8 +86,22 @@ export async function moveLocalDocToAccount(
   }
 }
 
+/** Salvage the damaged slot's id for an honest failure entry. */
+async function damagedSlotId(): Promise<string> {
+  try {
+    const record = await tx(LOCAL_DRAFT_STORE, "readonly", ([store]) =>
+      idbGet<{ doc?: unknown }>(store, LOCAL_DRAFT_SLOT)
+    );
+    const rawId = (record?.doc as { id?: unknown } | undefined)?.id;
+    if (typeof rawId === "string" && rawId) return rawId;
+  } catch {
+    // Fall through to the generic label.
+  }
+  return "browser draft";
+}
+
 /**
- * Copy one local menu into the caller's restaurant on the server. Never
+ * Copy the slot draft into the caller's restaurant on the server. Never
  * throws for per-menu problems (missing, damaged, or refused): the outcome
  * carries a reason the UI can show next to that row.
  */
@@ -97,59 +110,59 @@ export async function moveLocalMenuToAccount(
   menuId: string
 ): Promise<MoveOutcome> {
   try {
-    // Reads across both locations, so the single signed-out slot moves too.
-    const doc = await readMenuById(menuId);
-    return moveLocalDocToAccount(restaurantId, doc);
+    // The slot is the only draft that can exist: anything else is gone.
+    const slot = await getLocalDraft();
+    if (!slot || slot.id !== menuId) return { status: "failed", reason: "That draft is gone." };
+    return moveLocalDocToAccount(restaurantId, slot);
   } catch (error) {
     if (error instanceof SyncError && error.code === "exists") return { status: "skipped" };
+    if (error instanceof StorageError && error.code === "corrupt") {
+      return {
+        status: "failed",
+        reason: "That draft is damaged and cannot be moved. Clear it and start fresh.",
+      };
+    }
     return { status: "failed", reason: failureReason(error) };
   }
 }
 
 /**
- * Copy local menus into the caller's restaurant on the server. Pass `onlyIds`
- * to move just the visible browser-only rows — hidden rows belong to another
- * session and must never be swept into this account.
- * Returns which menus were imported, skipped (already there), or failed.
+ * Copy the slot draft into the caller's restaurant on the server. Pass
+ * `onlyIds` to move it only when named — anything else is never swept into
+ * this account. Returns whether it was imported, skipped (already there),
+ * or failed.
  */
 export async function moveLocalMenusToAccount(
   restaurantId: string,
   onlyIds?: readonly string[]
 ): Promise<MoveReport> {
-  const summaries = await listMenus();
   const wanted = onlyIds ? new Set(onlyIds) : null;
   const report: MoveReport = { imported: [], skipped: [], failed: [], accessById: {} };
-  // The slot draft lives outside the multi-row store: include it whenever
-  // the caller wants it (or whenever everything is wanted).
-  const slot = await getLocalDraft().catch(() => null);
-
-  // Sequential on purpose: each menu is a validated round trip, and a
-  // predictable order makes partial failures easy to read and re-run.
-  for (const summary of summaries) {
-    if (wanted && !wanted.has(summary.id)) continue;
-    if (summary.corrupt) {
-      report.failed.push({
-        id: summary.id,
-        title: summary.title,
-        reason: "This menu is damaged and cannot be moved. Export or delete it first.",
-      });
-      continue;
-    }
-    const outcome = await moveLocalMenuToAccount(restaurantId, summary.id);
-    if (outcome.status === "imported") {
-      report.imported.push(summary.id);
-      report.accessById[summary.id] = outcome.access;
-    } else if (outcome.status === "skipped") report.skipped.push(summary.id);
-    else report.failed.push({ id: summary.id, title: summary.title, reason: outcome.reason });
+  let slot: MenuDocument | null;
+  try {
+    slot = await getLocalDraft();
+  } catch (error) {
+    // A damaged draft is a per-menu problem, not a crash: name it so the
+    // claim can say so instead of failing silently. Anything else (an
+    // unreadable store) propagates to the caller's error path.
+    if (!(error instanceof StorageError) || error.code !== "corrupt") throw error;
+    const id = await damagedSlotId();
+    report.failed.push({
+      id,
+      title: id,
+      reason: "That draft is damaged and cannot be moved. Clear it and start fresh.",
+    });
+    return report;
   }
-  if (slot && (!wanted || wanted.has(slot.id)) && !report.imported.includes(slot.id)) {
-    const outcome = await moveLocalDocToAccount(restaurantId, slot);
-    if (outcome.status === "imported") {
-      report.imported.push(slot.id);
-      report.accessById[slot.id] = outcome.access;
-    } else if (outcome.status === "skipped") report.skipped.push(slot.id);
-    else report.failed.push({ id: slot.id, title: slot.title, reason: outcome.reason });
+  if (!slot || (wanted && !wanted.has(slot.id))) return report;
+  const outcome = await moveLocalDocToAccount(restaurantId, slot);
+  if (outcome.status === "imported") {
+    report.imported.push(slot.id);
+    report.accessById[slot.id] = outcome.access;
+  } else if (outcome.status === "skipped") {
+    report.skipped.push(slot.id);
+  } else {
+    report.failed.push({ id: slot.id, title: slot.title, reason: outcome.reason });
   }
-
   return report;
 }

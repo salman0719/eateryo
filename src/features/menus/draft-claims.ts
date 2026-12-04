@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import { DEMO_PROVIDER } from "@/features/menu/sample-menu";
-import { clearLocalDraft, getLocalDraft, readMenuById } from "@/features/menu/local-draft";
-import { clearDraftOrigin, menuContentHash } from "@/features/menus/draft-origins";
+import { clearLocalDraft, getLocalDraft, getLocalDraftById } from "@/features/menu/local-draft";
+import { menuContentHash } from "@/features/menus/sync";
 import {
   accountReadState,
   decideLocalDraftClaimSurface,
@@ -248,7 +248,7 @@ export function useDraftClaims({
         addServerId(id);
         await adoptAttachedMenu(id, restaurantId);
         try {
-          const [local, server] = await Promise.all([readMenuById(id), fetchServerMenu(id)]);
+          const [local, server] = await Promise.all([getLocalDraftById(id), fetchServerMenu(id)]);
           if (menuContentHash(local) === menuContentHash(server.doc)) dissolvable.push(id);
         } catch {
           // Keep on any doubt: a leftover row retries next sign-in.
@@ -318,11 +318,10 @@ export function useDraftClaims({
    * caller may file in.
    */
   async function handlePublishJourneyClaim(menuId: string) {
-    const actor = accountKey;
-    if (!signedIn || !actor) return;
+    if (!signedIn || !accountKey) return;
     setClaimError(null);
     try {
-      const draft = await readMenuById(menuId).catch(() => null);
+      const draft = await getLocalDraftById(menuId).catch(() => null);
       if (!draft) return;
       let targetId: string;
       if (canFileBrowserDrafts && activeRestaurantId) {
@@ -333,7 +332,7 @@ export function useDraftClaims({
         // Same door as the generic import and the editor's autosave: the
         // account's first café is created once, by whichever path asks first.
         const created = await ensureFirstRestaurant(
-          actor,
+          accountKey,
           suggestRestaurantName([draft.title]) ?? "My restaurant"
         );
         workspace.addRestaurant(created);
@@ -394,7 +393,6 @@ export function useDraftClaims({
     } catch {
       // The next claim retries the slot.
     }
-    await clearDraftOrigin(menuId);
   }
 
   async function wipeBrowserMenus(menuIds: readonly string[]) {
@@ -406,7 +404,6 @@ export function useDraftClaims({
       await clearLocalDraft().catch(() => undefined);
     }
     for (const menuId of menuIds) {
-      await clearDraftOrigin(menuId);
       clearWizardState(menuId);
       clearWizardLinkSent(menuId);
       forgetPublishJourney(menuId);
@@ -428,7 +425,7 @@ export function useDraftClaims({
     const demo: string[] = [];
     for (const id of ids) {
       try {
-        const doc = await readMenuById(id);
+        const doc = await getLocalDraftById(id);
         (doc.source?.provider === DEMO_PROVIDER ? demo : real).push(id);
       } catch {
         real.push(id);

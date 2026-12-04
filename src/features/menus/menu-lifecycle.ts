@@ -7,10 +7,9 @@ import type { MenuDocument } from "@/features/menu/schema";
 import {
   clearLocalDraft,
   getLocalDraft,
-  readMenuById,
+  getLocalDraftById,
   saveLocalDraft,
 } from "@/features/menu/local-draft";
-import { clearDraftOrigin } from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import { rememberPendingNewMenu } from "@/features/menus/routed-doc";
 import {
@@ -141,7 +140,7 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
         options.onServerRevision(id, pushed.updatedAt);
       } else {
         // Signed out the library is the slot: rename it in place.
-        const current = await readMenuById(id);
+        const current = await getLocalDraftById(id);
         renamed = await saveLocalDraft({ ...current, title });
       }
       await refreshLibrary();
@@ -197,7 +196,6 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
         const slot = await getLocalDraft().catch(() => null);
         if (slot && slot.id === id) await clearLocalDraft();
       }
-      await clearDraftOrigin(id);
       removeServerId(id);
       options.forgetOpenDoc(id);
       await refreshLibrary();

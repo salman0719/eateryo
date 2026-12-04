@@ -10,14 +10,9 @@ import {
   type ReactNode,
 } from "react";
 
-import {
-  getLocalDraft,
-  localDraftSummary,
-  migrateLegacyMenuStore,
-} from "@/features/menu/local-draft";
+import { getLocalDraft } from "@/features/menu/local-draft";
 import type { MenuDocument } from "@/features/menu/schema";
 import { menuSummaryFromDoc, StorageError, type MenuSummary } from "@/features/menu/storage";
-import { listDraftOrigins, type DraftOrigin } from "@/features/menus/draft-origins";
 import { fetchCafeMenus, fetchServerMenu } from "@/features/menus/sync";
 import { menuAccessById, type MenuAccess } from "@/features/tenancy/access";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
@@ -39,8 +34,6 @@ export type LibraryValue = {
   menus: MenuSummary[];
   /** The single signed-out draft, or null. Signed-in code ignores it. */
   localDraftDoc: MenuDocument | null;
-  /** Device-local ownership stamps: which account each draft belongs to. */
-  originList: DraftOrigin[];
   /** False once the first library read has settled. */
   libraryLoading: boolean;
   libraryError: string | null;
@@ -93,9 +86,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const [menus, setMenus] = useState<MenuSummary[]>([]);
   const [localDraftDoc, setLocalDraftDoc] = useState<MenuDocument | null>(null);
-  /** The pre-slot fold runs once per provider lifetime (best-effort). */
-  const migratedSlotRef = useRef(false);
-  const [originList, setOriginList] = useState<DraftOrigin[]>([]);
   /** True until the first library read settles (skeleton rows, not empty). */
   const [libraryLoading, setLibraryLoading] = useState(true);
   const [storageDown, setStorageDown] = useState(false);
@@ -188,13 +178,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      // One-time fold of pre-slot browsers: legacy rows collapse into the
-      // slot (or go away when the slot is already the draft), so the
-      // sign-in claim can only ever adopt one draft.
-      if (!migratedSlotRef.current) {
-        migratedSlotRef.current = true;
-        await migrateLegacyMenuStore().catch(() => undefined);
-      }
       let slot: MenuDocument | null = null;
       try {
         slot = await getLocalDraft();
@@ -208,11 +191,10 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
       // Signed out the slot is the whole library: one card or none.
       // Signed in the slot is invisible — the account list is the library.
       if (!signedInRef.current) {
-        setMenus(slot ? [localDraftSummary(slot)] : []);
+        setMenus(slot ? [menuSummaryFromDoc(slot)] : []);
       } else {
         await refreshAccountMenus(activeRestaurantRef.current);
       }
-      setOriginList(await listDraftOrigins());
       setStorageDown(false);
       storageDownRef.current = false;
     } catch (error) {
@@ -423,7 +405,6 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
   const value: LibraryValue = {
     menus,
     localDraftDoc,
-    originList,
     libraryLoading,
     libraryError,
     storageDown,

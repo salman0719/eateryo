@@ -23,12 +23,16 @@ import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import {
   getLocalDraft,
   getLocalDraftById,
-  localDraftSummary,
   readImageById,
   saveLocalDraft,
   saveLocalDraftImage,
 } from "@/features/menu/local-draft";
-import { saveImage, StorageError, type MenuSummary } from "@/features/menu/storage";
+import {
+  menuSummaryFromDoc,
+  saveImage,
+  StorageError,
+  type MenuSummary,
+} from "@/features/menu/storage";
 import {
   createServerMenu,
   fetchServerMenu,
@@ -65,11 +69,7 @@ import { useCapture } from "@/features/capture/use-capture";
 import { usePublication } from "@/features/publishing/use-publication";
 import { useNavigation } from "@/features/navigation/navigation-context";
 import { resumeBannerReady } from "@/features/menus/claim-local-drafts";
-import {
-  isSessionGateMessage,
-  sessionLoaderCovers,
-  type SessionState,
-} from "@/features/session/state";
+import { sessionLoaderCovers, type SessionState } from "@/features/session/state";
 import {
   decideMenuMembership,
   membershipFlag,
@@ -204,7 +204,6 @@ export function AppShell() {
     flushSave,
     ensureServerTarget,
     adoptServerDraft,
-    pruneSignedOutOthers,
     handleLoadServerVersion,
     handleKeepMyVersion,
     handleExportJson,
@@ -289,18 +288,11 @@ export function AppShell() {
     confirmDiscard,
     ensureServerTarget,
     adoptServerDraft,
-    pruneSignedOutOthers,
     // The review stop scrolls itself to the top of the page when it opens.
     revealResult: () => setCaptureView("review"),
     reportError: reportLibraryError,
   });
-  /**
-   * The ownership wall's sentence is only true while nobody is known, so it is
-   * derived away the moment a session settles signed in — never cleared by an
-   * effect that could render it for a frame first (015). Derived, not deleted:
-   * the stored message is what a later genuine sign-out has to say.
-   */
-  const visibleLibraryError = signedIn && isSessionGateMessage(libraryError) ? null : libraryError;
+  const visibleLibraryError = libraryError;
   // Server-evaluated release decisions (A4). Both assistant flags default
   // off, so the tab and panel appear only for a released account or a
   // preview link; the loading state below avoids flashing “unavailable” while
@@ -426,7 +418,7 @@ export function AppShell() {
       return;
     }
     const slot = await getLocalDraft().catch(() => null);
-    const existing: MenuSummary[] = slot ? [localDraftSummary(slot)] : [];
+    const existing: MenuSummary[] = slot ? [menuSummaryFromDoc(slot)] : [];
     const { real, demo } = await partitionRealMenus(existing.map((menu) => menu.id));
     const askable = real;
     const realTitles = new Map(real.map((id) => [id, slot?.title] as [string, string | undefined]));
@@ -1315,7 +1307,6 @@ export function AppShell() {
           onNew={(suggestedTitle?: string) => void newMenu(suggestedTitle)}
           onRename={(id, title) => void renameMenu(id, title)}
           onDelete={(id) => void handleDeleteMenu(id)}
-          onSignIn={!signedIn ? () => void requestDirectSignIn() : undefined}
         />
       )}
 

@@ -24,8 +24,8 @@ import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import type { MenuDocument } from "@/features/menu/schema";
 import { saveImage, StorageError } from "@/features/menu/storage";
 import {
+  getLocalDraftById,
   readImageById,
-  readMenuById,
   saveLocalDraft,
   saveLocalDraftImage,
 } from "@/features/menu/local-draft";
@@ -51,15 +51,13 @@ type Phase = "upload" | "ready" | "extracting" | "done";
 /**
  * The two things capture needs from the screens around it, as doors rather
  * than shared state: the confirm dialog it asks before discarding an
- * extraction, and the menu lifecycle that files a new menu (server target,
- * adopting a server row's answers, pruning the signed-out drafts it
- * supersedes).
+ * extraction, and the menu lifecycle that files a new menu (server target
+ * and adopting a server row's answers).
  */
 export type CaptureOptions = {
   confirmDiscard(message?: string): Promise<boolean>;
   ensureServerTarget(menuTitle: string): Promise<string | null>;
   adoptServerDraft(server: ServerMenu): Promise<MenuDocument>;
-  pruneSignedOutOthers(keepId: string): Promise<void>;
   /** Bring the result screen into view (the screen owns the scrolling). */
   revealResult(): void;
   /** A failure the shell should report where it reports its own. */
@@ -656,7 +654,8 @@ export function useCapture(options: CaptureOptions) {
    */
   async function resumeDraft(menuId: string): Promise<MenuDocument | null> {
     try {
-      const doc = await readMenuById(menuId);
+      // Resume is a signed-out surface: the slot is the only draft it names.
+      const doc = await getLocalDraftById(menuId);
       const image = await readImageById(menuId).catch(() => null);
       if (image) {
         const file = new File([image.blob], `${doc.title || "menu"}.jpg`, {
