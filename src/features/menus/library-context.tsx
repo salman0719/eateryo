@@ -13,7 +13,7 @@ import {
 import {
   getLocalDraft,
   localDraftSummary,
-  migrateLegacyAnonymousDraftsToSlot,
+  migrateLegacyMenuStore,
 } from "@/features/menu/local-draft";
 import type { MenuDocument } from "@/features/menu/schema";
 import { menuSummaryFromDoc, StorageError, type MenuSummary } from "@/features/menu/storage";
@@ -188,12 +188,12 @@ export function LibraryProvider({ children }: { children: ReactNode }) {
 
   const refreshLibrary = useCallback(async () => {
     try {
-      // One-time fold of pre-slot browsers: the newest anonymous row becomes
-      // the slot draft and the other anonymous rows go away, so the sign-in
-      // claim can only ever adopt one draft. Stamped copies are untouched.
+      // One-time fold of pre-slot browsers: legacy rows collapse into the
+      // slot (or go away when the slot is already the draft), so the
+      // sign-in claim can only ever adopt one draft.
       if (!migratedSlotRef.current) {
         migratedSlotRef.current = true;
-        await migrateLegacyAnonymousDraftsToSlot().catch(() => undefined);
+        await migrateLegacyMenuStore().catch(() => undefined);
       }
       let slot: MenuDocument | null = null;
       try {

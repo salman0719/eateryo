@@ -2,7 +2,6 @@ import "fake-indexeddb/auto";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { stampDraftOrigin } from "../src/features/menus/draft-origins";
 import { closeDatabase, DB_NAME, idbPut, MENUS_STORE, tx } from "../src/features/menu/indexeddb";
 import {
   clearLocalDraft,
@@ -10,7 +9,7 @@ import {
   getLocalDraftById,
   getLocalDraftImage,
   localDraftSummary,
-  migrateLegacyAnonymousDraftsToSlot,
+  migrateLegacyMenuStore,
   readImageById,
   readMenuById,
   saveLocalDraft,
@@ -85,16 +84,16 @@ describe("single local draft slot", () => {
   });
 });
 
-describe("legacy migration to the slot", () => {
-  it("does nothing when there are no anonymous rows", async () => {
-    expect(await migrateLegacyAnonymousDraftsToSlot()).toEqual({
+describe("legacy store fold", () => {
+  it("does nothing when there are no legacy rows", async () => {
+    expect(await migrateLegacyMenuStore()).toEqual({
       adoptedId: null,
       droppedIds: [],
     });
     expect(await getLocalDraft()).toBeNull();
   });
 
-  it("adopts the newest anonymous draft and drops the rest, keeping stamped rows", async () => {
+  it("adopts the newest legacy row and drops the rest", async () => {
     // Plant exact revisions directly: saveMenu restamps updatedAt to now,
     // which makes newest-pick depend on millisecond timing.
     const old = { ...createMenuDocument({ title: "Old" }), updatedAt: "2026-01-01T00:00:00.000Z" };
@@ -102,22 +101,34 @@ describe("legacy migration to the slot", () => {
     await tx(MENUS_STORE, "readwrite", ([store]) =>
       Promise.all([idbPut(store, old), idbPut(store, mid)])
     );
-    const kept = await saveMenu(createMenuDocument({ title: "Account copy" }));
-    await stampDraftOrigin(kept.id, "account-1", "2026-01-01T00:00:00.000Z", "hash");
 
-    const report = await migrateLegacyAnonymousDraftsToSlot();
+    const report = await migrateLegacyMenuStore();
     expect(report.adoptedId).toBe(mid.id);
     expect(report.droppedIds.sort()).toEqual([mid.id, old.id].sort());
 
     const slot = await getLocalDraft();
     expect(slot?.id).toBe(mid.id);
-    expect((await listMenus()).map((menu) => menu.id)).toEqual([kept.id]);
+    expect(await listMenus()).toEqual([]);
+  });
+
+  it("drops legacy rows without touching an occupied slot", async () => {
+    const slot = await saveLocalDraft(createMenuDocument({ title: "Mine" }));
+    const legacy = {
+      ...createMenuDocument({ title: "Legacy" }),
+      updatedAt: "2026-06-01T00:00:00.000Z",
+    };
+    await tx(MENUS_STORE, "readwrite", ([store]) => idbPut(store, legacy));
+
+    const report = await migrateLegacyMenuStore();
+    expect(report).toEqual({ adoptedId: null, droppedIds: [legacy.id] });
+    expect((await getLocalDraft())?.id).toBe(slot.id);
+    expect(await listMenus()).toEqual([]);
   });
 
   it("moves the adopted photo to the fixed image key", async () => {
     const doc = await saveMenu(createMenuDocument({ title: "With photo" }));
     await saveImage(doc.id, new Blob(["photo-bytes"], { type: "image/jpeg" }));
-    const report = await migrateLegacyAnonymousDraftsToSlot();
+    const report = await migrateLegacyMenuStore();
     expect(report.adoptedId).toBe(doc.id);
     const image = await getLocalDraftImage();
     expect(await image?.blob.text()).toBe("photo-bytes");

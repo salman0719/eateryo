@@ -11,8 +11,6 @@
  * location is fixed. Signed-in code never reads or writes the slot.
  */
 
-import { listDraftOrigins } from "@/features/menus/draft-origins";
-
 import { idbDelete, idbGet, idbPut, IMAGES_STORE, LOCAL_DRAFT_STORE, tx } from "./indexeddb";
 import { menuDocumentSchema, type MenuDocument } from "./schema";
 import {
@@ -179,21 +177,29 @@ export interface SlotMigrationReport {
 }
 
 /**
- * One-time fold of pre-slot browsers: the newest readable anonymous row
- * becomes the slot draft, every other anonymous row is removed. Stamped
- * account copies are never touched. Unreadable anonymous rows are dropped —
- * they can no longer be opened, listed or claimed, so leaving them would
- * strand invisible data.
+ * One-time fold of pre-slot browsers: every row in the retired multi-row
+ * store goes away. The newest readable row becomes the slot draft when the
+ * slot is empty; when the slot already holds a draft the legacy rows are
+ * simply removed — the slot is newer by construction, and a row the account
+ * already holds converges through the claim (skipped, then dissolved when
+ * it carries nothing new). Unreadable rows are dropped — they can no longer
+ * be opened, listed or claimed, so leaving them would strand invisible data.
  */
-export async function migrateLegacyAnonymousDraftsToSlot(): Promise<SlotMigrationReport> {
+export async function migrateLegacyMenuStore(): Promise<SlotMigrationReport> {
   const summaries = await listMenus();
-  const origins = await listDraftOrigins().catch(() => []);
-  const stamped = new Set(origins.map((origin) => origin.menuId));
-  const anonymousIds = summaries.filter((menu) => !stamped.has(menu.id)).map((menu) => menu.id);
-  if (anonymousIds.length === 0) return { adoptedId: null, droppedIds: [] };
+  const legacyIds = summaries.map((menu) => menu.id);
+  if (legacyIds.length === 0) return { adoptedId: null, droppedIds: [] };
+
+  const slot = await getLocalDraft().catch(() => null);
+  if (slot) {
+    for (const id of legacyIds) {
+      await deleteMenu(id).catch(() => undefined);
+    }
+    return { adoptedId: null, droppedIds: legacyIds };
+  }
 
   const readable: MenuDocument[] = [];
-  for (const id of anonymousIds) {
+  for (const id of legacyIds) {
     try {
       readable.push(await getMenu(id));
     } catch {
@@ -201,10 +207,10 @@ export async function migrateLegacyAnonymousDraftsToSlot(): Promise<SlotMigratio
     }
   }
   if (readable.length === 0) {
-    for (const id of anonymousIds) {
+    for (const id of legacyIds) {
       await deleteMenu(id).catch(() => undefined);
     }
-    return { adoptedId: null, droppedIds: anonymousIds };
+    return { adoptedId: null, droppedIds: legacyIds };
   }
 
   readable.sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1));
@@ -219,8 +225,8 @@ export async function migrateLegacyAnonymousDraftsToSlot(): Promise<SlotMigratio
   } catch {
     // The photo is optional; the draft is what matters.
   }
-  for (const id of anonymousIds) {
+  for (const id of legacyIds) {
     await deleteMenu(id).catch(() => undefined);
   }
-  return { adoptedId: newest.id, droppedIds: anonymousIds };
+  return { adoptedId: newest.id, droppedIds: legacyIds };
 }
