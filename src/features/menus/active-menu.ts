@@ -679,13 +679,13 @@ export function useActiveMenu(options: ActiveMenuOptions) {
   }
 
   /**
-   * Sign-out is a privacy boundary: release the document before it is saved,
-   * so pending account work (sync, publication, the route opener) bails once
-   * `docRef` is null. The direct save still keeps the latest local edits.
+   * Sign-out is a privacy boundary: release the document without saving, so
+   * pending account work (sync, publication, the route opener) bails once
+   * `docRef` is null. The slot is left alone — an explicit sign-out drops
+   * what the session holds instead of filing an account doc as a draft.
    */
   function releaseOpenDoc() {
-    const doc = docRef.current;
-    if (!doc) return;
+    if (!docRef.current) return;
     docRef.current = null;
     lastSavedRef.current = null;
     serverBaseRef.current = null;
@@ -693,17 +693,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     if (saveTimer.current) {
       clearTimeout(saveTimer.current);
       saveTimer.current = null;
-    }
-    // A menu with no changes was never created: persisting it here would mint
-    // exactly the phantom the transient flow avoids. Signed out the slot is
-    // overwritten, never appended to; signed in the account already holds
-    // every pushed save, and an explicit sign-out drops what it holds.
-    if (
-      !signedInRef.current &&
-      !storageDownRef.current &&
-      JSON.stringify(doc) !== lastSavedRef.current
-    ) {
-      void saveLocalDraft(doc).catch(() => undefined);
     }
   }
 
