@@ -32,7 +32,7 @@ export interface DinerLook {
 }
 
 const DinerLookContext = createContext<DinerLook>({
-  categoryNav: "pills",
+  categoryNav: "underline",
   dishLayout: "grid",
 });
 
