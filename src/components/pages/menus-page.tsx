@@ -3,7 +3,6 @@
 import type { ComponentProps } from "react";
 
 import { LibraryPanel } from "@/components/menu-editor/library-panel";
-import { isSessionGateMessage } from "@/features/session/state";
 
 type PanelProps = ComponentProps<typeof LibraryPanel>;
 
@@ -23,11 +22,6 @@ export interface MenusPageProps {
   onNew: PanelProps["onNew"];
   onRename: PanelProps["onRename"];
   onDelete: PanelProps["onDelete"];
-  /**
-   * Signed-out sign-in path. When the shell hands this over, the session-gate
-   * button asks about the browser draft first instead of linking away.
-   */
-  onSignIn?: () => void;
 }
 
 /**
@@ -49,7 +43,6 @@ export function MenusPage({
   onNew,
   onRename,
   onDelete,
-  onSignIn,
 }: MenusPageProps) {
   return (
     <div className="flex flex-col gap-4">
@@ -58,24 +51,7 @@ export function MenusPage({
           role="alert"
           className="rounded-xl border border-danger-200 bg-danger-50 px-4 py-3 text-sm text-danger-800"
         >
-          {error}{" "}
-          {isSessionGateMessage(error) &&
-            (onSignIn ? (
-              <button
-                type="button"
-                onClick={onSignIn}
-                className="font-semibold text-danger-900 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-900"
-              >
-                Sign in
-              </button>
-            ) : (
-              <a
-                href="/sign-in"
-                className="font-semibold text-danger-900 underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-900"
-              >
-                Sign in
-              </a>
-            ))}
+          {error}
         </p>
       )}
       <LibraryPanel

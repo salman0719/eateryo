@@ -42,6 +42,10 @@ export const serverMenuSummarySchema = z.object({
   createdAt: z.string().min(1),
   updatedAt: z.string().min(1),
   access: membershipAccessSchema,
+  // Counts of the projected document, so the library never fetches a full
+  // menu per row just to render "N categories · M items".
+  categoryCount: z.number().int().nonnegative(),
+  itemCount: z.number().int().nonnegative(),
 });
 
 /** A full server menu: summary fields plus the canonical document. */
@@ -267,4 +271,32 @@ export async function updateServerMenu(
 /** Delete a server menu (owner-only). */
 export async function deleteServerMenu(menuId: string): Promise<void> {
   await requestJson(`/api/menus/${encodeURIComponent(menuId)}`, { method: "DELETE" }, () => null);
+}
+
+/** Key-order-immune serialization (the DB may normalize object key order). */
+function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "";
+  if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
+  const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0
+  );
+  return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${stableStringify(entry)}`).join(",")}}`;
+}
+
+function fnv1a(input: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < input.length; index++) {
+    hash ^= input.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+/**
+ * Content identity ignoring the save stamp (same rule the sync uses). The
+ * claim uses it to tell a slot draft that carries new edits from one that
+ * merely repeats the account revision, without trusting timestamps.
+ */
+export function menuContentHash(doc: MenuDocument): string {
+  return fnv1a(stableStringify({ ...doc, updatedAt: "" }));
 }

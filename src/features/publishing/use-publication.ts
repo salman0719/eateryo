@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { MenuDocument } from "@/features/menu/schema";
-import { menuContentHash, refreshDraftSync } from "@/features/menus/draft-origins";
 import { fetchServerMenu, SyncError } from "@/features/menus/sync";
 import { useLibrary } from "@/features/menus/library-context";
 import {
@@ -35,7 +34,7 @@ export type PublicationOptions = {
 
 export function usePublication(options: PublicationOptions) {
   const { signedIn, accountKey, active } = useWorkspace();
-  const { serverIdsRef, accountMenusSettledRef, addServerId, refreshLibrary, mergeAccountMenus } =
+  const { serverIdsRef, accountMenusSettledRef, addServerId, refreshLibrary, refreshAccountMenus } =
     useLibrary();
 
   /** Session answers for async work that finishes after an await. */
@@ -241,25 +240,13 @@ export function usePublication(options: PublicationOptions) {
         if (openDocIs(menuId)) {
           options.onServerRevision(menuId, server.updatedAt);
         }
-        // The wizard is how onboarding menus reach the account. Stamp the
-        // agreed revision so this row stays the account's — signed out, it
-        // must never resurface as an anonymous draft.
-        const publishActor = accountKeyRef.current;
-        if (publishActor) {
-          await refreshDraftSync(
-            menuId,
-            publishActor,
-            server.updatedAt,
-            menuContentHash(server.doc)
-          );
-          await refreshLibrary();
-        }
+        await refreshLibrary();
       } catch {
         // The next editor open reconciles the baseline; publishing already
         // succeeded, so this must not surface as a failure.
       }
     })();
-    void mergeAccountMenus(activeRestaurantId);
+    void refreshAccountMenus(activeRestaurantId);
     void refreshLibrary();
     options.onPublishedMenu(menuId);
   }

@@ -5,15 +5,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { moveLocalMenuToAccount, moveLocalMenusToAccount } from "@/features/menus/move-to-account";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import type { MenuDocument } from "@/features/menu/schema";
-import { closeDatabase, DB_NAME } from "@/features/menu/indexeddb";
-import { deleteMenu, saveMenu } from "@/features/menu/storage";
+import { closeDatabase, DB_NAME, idbPut, LOCAL_DRAFT_STORE, tx } from "@/features/menu/indexeddb";
+import { getLocalDraft, saveLocalDraft } from "@/features/menu/local-draft";
 
 /**
- * Acceptance: "Move my menus to my account" imports local documents
- * intact — ids, order, variants, and review notes — through the same
- * validated API the editor uses. The server is stubbed at the fetch layer
- * with a tiny in-memory "server" that enforces import-by-id + skip-existing,
- * exactly like the real route's 409 menu_exists.
+ * Acceptance: "Move my menu to my account" imports the slot draft intact
+ * — id, variants, and review notes — through the same validated API the
+ * editor uses. The server is stubbed at the fetch layer with a tiny
+ * in-memory "server" that enforces import-by-id + skip-existing, exactly
+ * like the real route's 409 menu_exists.
  */
 
 interface ServerState {
@@ -55,6 +55,11 @@ function stubServer(state: ServerState, options: { offline?: boolean } = {}): vo
             access: { role: "owner", capabilities: ["menus.read", "menus.write"] },
             createdAt: body.doc.updatedAt,
             updatedAt: body.doc.updatedAt,
+            categoryCount: body.doc.categories.length,
+            itemCount: body.doc.categories.reduce(
+              (sum: number, category: { items: unknown[] }) => sum + category.items.length,
+              0
+            ),
             doc: body.doc,
           },
         }),
@@ -88,7 +93,7 @@ afterEach(async () => {
 });
 
 describe("moveLocalMenusToAccount", () => {
-  it("imports local documents intact: ids, order, variants, review notes", async () => {
+  it("imports the slot draft intact: ids, variants, and review notes", async () => {
     const original = createSampleMenuDocument();
     // A document with the details that must survive the round trip: a
     // variant, an option with a price delta, dietary labels, review notes,
@@ -150,24 +155,21 @@ describe("moveLocalMenusToAccount", () => {
         },
       ],
     };
-    await saveMenu(detailed);
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-second", title: "Second menu" });
+    await saveLocalDraft(detailed);
 
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state);
 
     const report = await moveLocalMenusToAccount("r-1");
 
-    expect(report.imported.sort()).toEqual(["menu-detailed", "menu-second"]);
+    expect(report.imported).toEqual(["menu-detailed"]);
     expect(report.skipped).toEqual([]);
     expect(report.failed).toEqual([]);
     expect(report.accessById).toEqual({
       "menu-detailed": { role: "owner", capabilities: ["menus.read", "menus.write"] },
-      "menu-second": { role: "owner", capabilities: ["menus.read", "menus.write"] },
     });
 
-    // The stored server document is byte-identical to the local one apart
-    // from nothing: the client sends the document as-is, ids included.
+    // The stored server document is the document as-is, ids included.
     const stored = state.menus.get("menu-detailed") as MenuDocument;
     expect(stored).toMatchObject({
       id: "menu-detailed",
@@ -182,27 +184,30 @@ describe("moveLocalMenusToAccount", () => {
     expect(stored.categories[0].items[1].price).toBeNull();
     // Order is preserved exactly as stored locally.
     expect(stored.categories[0].items.map((i) => i.id)).toEqual(["item-1", "item-2"]);
-    expect(state.restaurants).toEqual(["r-1", "r-1"]);
+    expect(state.restaurants).toEqual(["r-1"]);
   });
 
-  it("moves only the given ids when scoped, leaving hidden rows alone", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-visible" });
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-hidden" });
-
+  it("moves nothing when the slot is empty or unnamed", async () => {
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state);
 
-    const report = await moveLocalMenusToAccount("r-1", ["menu-visible"]);
+    expect(await moveLocalMenusToAccount("r-1")).toEqual({
+      imported: [],
+      skipped: [],
+      failed: [],
+      accessById: {},
+    });
 
-    expect(report.imported).toEqual(["menu-visible"]);
-    expect(state.menus.has("menu-hidden")).toBe(false);
-    // Nothing is deleted either way.
-    const { listMenus } = await import("@/features/menu/storage");
-    expect((await listMenus()).map((m) => m.id).sort()).toEqual(["menu-hidden", "menu-visible"]);
+    await saveLocalDraft({ ...createSampleMenuDocument(), id: "menu-slot", title: "Slot" });
+    const scoped = await moveLocalMenusToAccount("r-1", ["menu-other"]);
+    expect(scoped.imported).toEqual([]);
+    expect([...state.menus.keys()]).toEqual([]);
+    // The slot survives either way: the move is one-way.
+    expect((await getLocalDraft())?.id).toBe("menu-slot");
   });
 
-  it("is idempotent: a second run skips menus that already exist", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-once" });
+  it("is idempotent: a second run skips the draft that already exists", async () => {
+    await saveLocalDraft({ ...createSampleMenuDocument(), id: "menu-once" });
 
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state);
@@ -218,60 +223,8 @@ describe("moveLocalMenusToAccount", () => {
     expect(state.menus.size).toBe(1);
   });
 
-  it("keeps going after a per-menu failure and never deletes local data", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-good" });
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-broken" });
-
-    const state: ServerState = { menus: new Map(), restaurants: [] };
-    // The "server" rejects menu-broken specifically.
-    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
-      if (init?.method === "POST" && /^\/api\/restaurants\/[^/]+\/menus$/.test(url)) {
-        const body = JSON.parse(String(init.body)) as { doc: MenuDocument };
-        if (body.doc.id === "menu-broken") {
-          return new Response(
-            JSON.stringify({ error: { code: "server_db_unavailable", message: "Down." } }),
-            { status: 503, headers: { "content-type": "application/json" } }
-          );
-        }
-        state.menus.set(body.doc.id, body.doc);
-        return new Response(
-          JSON.stringify({
-            menu: {
-              id: body.doc.id,
-              restaurantId: "r-1",
-              restaurantName: "Sunny Side Café",
-              title: body.doc.title,
-              currency: body.doc.currency,
-              availability: [],
-              access: { role: "owner", capabilities: ["menus.read", "menus.write"] },
-              createdAt: body.doc.updatedAt,
-              updatedAt: body.doc.updatedAt,
-              doc: body.doc,
-            },
-          }),
-          { status: 201, headers: { "content-type": "application/json" } }
-        );
-      }
-      return new Response("{}", { status: 404 });
-    });
-
-    const report = await moveLocalMenusToAccount("r-1");
-
-    expect(report.imported).toEqual(["menu-good"]);
-    expect(report.failed).toEqual([
-      { id: "menu-broken", title: expect.any(String), reason: expect.any(String) },
-    ]);
-    expect(report.failed[0]?.reason).toMatch(/unreachable|connection/i);
-
-    // One-way: both local menus still exist afterwards.
-    const { listMenus } = await import("@/features/menu/storage");
-    const local = await listMenus();
-    expect(local.map((m) => m.id).sort()).toEqual(["menu-broken", "menu-good"]);
-  });
-
-  it("reports offline as unavailable for every menu instead of throwing", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-offline" });
+  it("reports offline as unavailable instead of throwing", async () => {
+    await saveLocalDraft({ ...createSampleMenuDocument(), id: "menu-offline" });
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state, { offline: true });
 
@@ -281,16 +234,15 @@ describe("moveLocalMenusToAccount", () => {
     expect(report.failed).toHaveLength(1);
     expect(report.failed[0]?.id).toBe("menu-offline");
     expect(report.failed[0]?.reason).toMatch(/unreachable/i);
+    // One-way: the draft survives.
+    expect((await getLocalDraft())?.id).toBe("menu-offline");
   });
 
-  it("refuses to move damaged local records but moves the rest", async () => {
-    const good = { ...createSampleMenuDocument(), id: "menu-valid" };
-    await saveMenu(good);
-    // Bypass saveMenu's validation to plant a damaged record, as an
+  it("refuses to move a damaged draft", async () => {
+    // Bypass saveLocalDraft's validation to plant a damaged record, as an
     // interrupted write or an older app version could leave behind.
-    const { idbPut, MENUS_STORE, tx } = await import("@/features/menu/indexeddb");
-    await tx(MENUS_STORE, "readwrite", ([store]) =>
-      idbPut(store, { id: "menu-damaged", title: 42 })
+    await tx(LOCAL_DRAFT_STORE, "readwrite", ([store]) =>
+      idbPut(store, { slot: "draft", doc: { id: "menu-damaged", title: 42 } })
     );
 
     const state: ServerState = { menus: new Map(), restaurants: [] };
@@ -298,22 +250,15 @@ describe("moveLocalMenusToAccount", () => {
 
     const report = await moveLocalMenusToAccount("r-1");
 
-    expect(report.imported).toEqual(["menu-valid"]);
+    expect(report.imported).toEqual([]);
     expect(report.failed.map((f) => f.id)).toEqual(["menu-damaged"]);
     expect(report.failed[0]?.reason).toMatch(/damaged/i);
-
-    // And the damaged local record was not deleted either.
-    await deleteMenu("menu-valid");
-    const { listMenus } = await import("@/features/menu/storage");
-    const remaining = await listMenus();
-    expect(remaining.map((m) => m.id)).toEqual(["menu-damaged"]);
   });
 });
 
 describe("moveLocalMenuToAccount", () => {
-  it("copies just the requested menu and leaves the rest in this browser", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-pick-me", title: "Pick me" });
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-leave-me", title: "Leave me" });
+  it("copies the named slot draft", async () => {
+    await saveLocalDraft({ ...createSampleMenuDocument(), id: "menu-pick-me", title: "Pick me" });
 
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state);
@@ -328,13 +273,12 @@ describe("moveLocalMenuToAccount", () => {
     });
     expect([...state.menus.keys()]).toEqual(["menu-pick-me"]);
     expect(state.restaurants).toEqual(["r-1"]);
-    // Still one-way: both local documents survive.
-    const { listMenus } = await import("@/features/menu/storage");
-    expect((await listMenus()).map((m) => m.id).sort()).toEqual(["menu-leave-me", "menu-pick-me"]);
+    // Still one-way: the draft survives.
+    expect((await getLocalDraft())?.id).toBe("menu-pick-me");
   });
 
-  it("reports a second move of the same menu as skipped", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-twice" });
+  it("reports a second move of the same draft as skipped", async () => {
+    await saveLocalDraft({ ...createSampleMenuDocument(), id: "menu-twice" });
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state);
 
@@ -346,19 +290,19 @@ describe("moveLocalMenuToAccount", () => {
     expect(state.menus.size).toBe(1);
   });
 
-  it("returns a reason instead of throwing when the local menu is gone", async () => {
+  it("returns a reason instead of throwing when the draft is gone", async () => {
     const state: ServerState = { menus: new Map(), restaurants: [] };
     stubServer(state);
 
     const outcome = await moveLocalMenuToAccount("r-1", "menu-deleted");
 
     expect(outcome.status).toBe("failed");
-    if (outcome.status === "failed") expect(outcome.reason).toMatch(/no longer exists/i);
+    if (outcome.status === "failed") expect(outcome.reason).toMatch(/gone/i);
     expect(state.menus.size).toBe(0);
   });
 
   it("returns the offline reason instead of throwing", async () => {
-    await saveMenu({ ...createSampleMenuDocument(), id: "menu-offline-one" });
+    await saveLocalDraft({ ...createSampleMenuDocument(), id: "menu-offline-one" });
     stubServer({ menus: new Map(), restaurants: [] }, { offline: true });
 
     const outcome = await moveLocalMenuToAccount("r-1", "menu-offline-one");

@@ -8,6 +8,7 @@ import {
   getRestaurantBySlug,
   getRestaurantTimeZoneForMenu,
   listOpenMenusForRestaurantSlug,
+  resolveOrderMenuRestaurant,
   setMenuAvailabilityForUser,
   setRestaurantSlugForUser,
 } from "@/features/tables/repo";
@@ -100,6 +101,32 @@ describe("table landing repo", () => {
       await expect(
         setMenuAvailabilityForUser(db, ownerB, "menu-avail-3", [])
       ).rejects.toMatchObject({ code: "not_found" });
+    });
+  });
+
+  describe("legacy order link resolution", () => {
+    it("resolves a live menu to its restaurant slug", async () => {
+      await setRestaurantSlugForUser(db, ownerA, restaurantA, "cafe-a");
+      await publishOpenMenu("menu-live-1");
+      await expect(resolveOrderMenuRestaurant(db, "menu-live-1")).resolves.toEqual({
+        slug: "cafe-a",
+      });
+    });
+
+    it("resolves nothing for unpublished and unknown menus", async () => {
+      await setRestaurantSlugForUser(db, ownerA, restaurantA, "cafe-a");
+      await createMenuForUser(db, ownerA, restaurantA, sampleDoc("menu-draft-1"));
+      await expect(resolveOrderMenuRestaurant(db, "menu-draft-1")).resolves.toBeNull();
+      await expect(resolveOrderMenuRestaurant(db, "menu-nope")).resolves.toBeNull();
+      await expect(resolveOrderMenuRestaurant(db, "")).resolves.toBeNull();
+    });
+
+    it("resolves nothing after the menu is unpublished", async () => {
+      await setRestaurantSlugForUser(db, ownerA, restaurantA, "cafe-a");
+      await publishOpenMenu("menu-live-2");
+      expect(await resolveOrderMenuRestaurant(db, "menu-live-2")).toEqual({ slug: "cafe-a" });
+      await unpublishMenuForUser(db, ownerA, "menu-live-2");
+      await expect(resolveOrderMenuRestaurant(db, "menu-live-2")).resolves.toBeNull();
     });
   });
 

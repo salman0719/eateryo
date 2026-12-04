@@ -1,10 +1,11 @@
 /**
  * Pure helpers for table links encoded in QR codes.
  *
- * A table card encodes `{origin}/order?menu=<menuId>&table=<label>`. Nothing
- * secret is in the link: the menu id names a local record, and the page reads
- * it from this browser's IndexedDB. On a device without that record the page
- * says so instead of pretending the QR works.
+ * A legacy table card encodes `{origin}/order?menu=<menuId>&table=<label>`
+ * (new cards encode the restaurant instead). Nothing secret is in the link:
+ * the page resolves the menu id to its restaurant server-side and sends
+ * the diner to the table landing. A menu with no live snapshot resolves
+ * to nothing, and the page says so instead of pretending the QR works.
  */
 
 export const TABLE_ORDER_PATH = "/order";

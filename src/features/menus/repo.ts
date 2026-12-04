@@ -79,6 +79,14 @@ export interface ServerMenuSummary {
    * an edit control.
    */
   access: MembershipAccess;
+  /**
+   * Category and dish counts of the projected document — the draft for
+   * draft readers, the live snapshot for published-only readers. The row's
+   * document is already selected, so counting costs no extra query and the
+   * library lists counts with a single read.
+   */
+  categoryCount: number;
+  itemCount: number;
 }
 
 export interface ServerMenu extends ServerMenuSummary {
@@ -134,9 +142,17 @@ function iso(value: Date): string {
   return value.toISOString();
 }
 
+function countDoc(doc: MenuDocument): { categoryCount: number; itemCount: number } {
+  return {
+    categoryCount: doc.categories.length,
+    itemCount: doc.categories.reduce((sum, category) => sum + category.items.length, 0),
+  };
+}
+
 function toSummary(
   row: Omit<MenuWithRole, "doc">,
   access: MembershipAccess,
+  counts: { categoryCount: number; itemCount: number },
   live?: { doc: MenuDocument; updatedAt: Date }
 ): ServerMenuSummary {
   const availability = menuAvailabilitySchema.safeParse(row.availability);
@@ -155,6 +171,7 @@ function toSummary(
     createdAt: iso(row.createdAt),
     updatedAt: iso(live?.updatedAt ?? row.updatedAt),
     access,
+    ...counts,
   };
 }
 
@@ -169,7 +186,8 @@ function parseStoredDoc(menuId: string, doc: unknown): MenuDocument {
 }
 
 function toMenu(row: MenuWithRole): ServerMenu {
-  return { ...toSummary(row, accessFromMembership(row)), doc: parseStoredDoc(row.id, row.doc) };
+  const doc = parseStoredDoc(row.id, row.doc);
+  return { ...toSummary(row, accessFromMembership(row), countDoc(doc)), doc };
 }
 
 /** A member may read menus at all (published, draft, or write implies read). */
@@ -209,7 +227,7 @@ function projectMenu(row: MenuWithRole): { menu: ServerMenu; access: MembershipA
   if (canSeeDraft(access)) return { menu: toMenu(row), access };
   const live = liveProjection(row);
   if (!live) return null;
-  return { menu: { ...toSummary(row, access, live), doc: live.doc }, access };
+  return { menu: { ...toSummary(row, access, countDoc(live.doc), live), doc: live.doc }, access };
 }
 
 /** Validate + stamp a document for persistence. Server clock owns updatedAt. */
@@ -240,11 +258,13 @@ function projectSummaries(rows: readonly MenuWithRole[]): ServerMenuSummary[] {
     const access = accessFromMembership(row);
     if (!canReadMenus(access)) continue;
     if (canSeeDraft(access)) {
-      visible.push(toSummary(row, access));
+      // The document rode along with the row, so counting parses what the
+      // query already returned — still one round trip for the whole list.
+      visible.push(toSummary(row, access, countDoc(parseStoredDoc(row.id, row.doc))));
       continue;
     }
     const live = liveProjection(row);
-    if (live) visible.push(toSummary(row, access, live));
+    if (live) visible.push(toSummary(row, access, countDoc(live.doc), live));
   }
   return visible;
 }

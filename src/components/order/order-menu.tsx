@@ -349,6 +349,10 @@ export function CategoryRail({
   const { categoryNav } = useDinerLook();
   const resolved = variant ?? categoryNav;
   const railRef = useRef<HTMLDivElement>(null);
+  // A PhoneFrame preview is an artificial mobile screen with nothing behind
+  // the rail to blur, so the framed copy renders solid; the live table page
+  // keeps its translucent blurred rail.
+  const framed = usePhoneScreenLayer() !== null;
   // Scrolling the dishes moves the active pill; keep that pill in view so the
   // rail mirrors the section without the diner chasing it. The strip is what
   // scrolls, never the page: `scrollIntoView` walks every scrollable ancestor,
@@ -378,7 +382,7 @@ export function CategoryRail({
   return (
     <div
       ref={railRef}
-      className="sticky top-0 z-20 -mx-4 -mt-3 border-b border-line-200 bg-surface-50/95 px-4 py-2 backdrop-blur"
+      className={`sticky top-0 z-20 -mx-4 -mt-3 border-b border-line-200 px-4 py-2 ${framed ? "bg-surface-50" : "bg-surface-50/95 backdrop-blur"}`}
     >
       <ScrollArrowStrip label="Menu categories">
         {categories.map((category) => {
@@ -472,7 +476,9 @@ function CategorySheetTrigger({
   const placed = layer ? "absolute" : "fixed";
 
   return (
-    <div className="sticky top-0 z-20 -mx-4 -mt-3 border-b border-line-200 bg-surface-50/95 px-4 py-2 backdrop-blur">
+    <div
+      className={`sticky top-0 z-20 -mx-4 -mt-3 border-b border-line-200 px-4 py-2 ${layer !== null ? "bg-surface-50" : "bg-surface-50/95 backdrop-blur"}`}
+    >
       <button
         type="button"
         aria-expanded={open}
