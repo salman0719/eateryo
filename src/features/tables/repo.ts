@@ -343,6 +343,34 @@ export async function getRestaurantBySlug(
 }
 
 /**
+ * Public: the restaurant slug serving a live menu, for legacy per-menu
+ * table links (`/order?menu=<id>`). Only a menu with a live published
+ * snapshot resolves — unpublished or unknown ids return null, so a stale
+ * card lands on the same honest missing state as a made-up id. Never
+ * throws for a miss: the caller decides the surface.
+ */
+export async function resolveOrderMenuRestaurant(
+  db: TenancyDb,
+  menuId: string
+): Promise<{ slug: string } | null> {
+  if (!menuId) return null;
+  const rows = await db
+    .select({ slug: restaurant.slug })
+    .from(publishedMenu)
+    .innerJoin(restaurant, eq(restaurant.id, publishedMenu.restaurantId))
+    .where(
+      and(
+        eq(publishedMenu.menuId, menuId),
+        isNotNull(publishedMenu.publishedAt),
+        isNotNull(publishedMenu.liveRevisionId)
+      )
+    )
+    .limit(1);
+  const slug = rows[0]?.slug;
+  return slug ? { slug } : null;
+}
+
+/**
  * Public: a restaurant's live menus split into open now (`menus`, the
  * orderable ones) and published-but-closed (`closedMenus`, display only),
  * judged in the restaurant's own zone (`restaurant.time_zone`, null = UTC)
