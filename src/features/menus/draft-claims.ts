@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import { DEMO_PROVIDER } from "@/features/menu/sample-menu";
-import { deleteImage, deleteMenu, getMenu } from "@/features/menu/storage";
-import { clearDraftOrigin, stampClaimedMenus } from "@/features/menus/draft-origins";
+import { clearLocalDraft, getLocalDraft, getLocalDraftById } from "@/features/menu/local-draft";
+import { menuContentHash } from "@/features/menus/sync";
 import {
   accountReadState,
   decideLocalDraftClaimSurface,
@@ -81,12 +81,12 @@ export function useDraftClaims({
 }: DraftClaimsOptions): DraftClaimsValue {
   const workspace = useWorkspace();
   const {
-    menus,
+    localDraftDoc,
     serverIds,
     serverMenusFor,
     serverMenusReadFailedFor,
     refreshLibrary,
-    mergeAccountMenus,
+    refreshAccountMenus,
     addServerId,
     setMenuAccessFor,
     rememberMenuCafe,
@@ -114,7 +114,12 @@ export function useDraftClaims({
   /** Which journey menu already attached this session (one entry per menu). */
   const journeyClaimRef = useRef<string | null>(null);
 
-  const localOnly = menus.filter((menu) => !serverIds.has(menu.id));
+  // The slot is the only anonymous draft a browser can hold: claiming it
+  // alone is what makes a second sign-in unable to mint same-second
+  // duplicates. Server rows are never claimed — the library already lists
+  // them, and the claim only files what the account does not hold.
+  const autoClaimPool: Array<{ id: string; title: string }> =
+    localDraftDoc && !serverIds.has(localDraftDoc.id) ? [localDraftDoc] : [];
   /**
    * The draft the magic link is returning to, when this browser has one.
    *
@@ -126,12 +131,10 @@ export function useDraftClaims({
    * to (any other route) is not excluded, so it still joins the account.
    */
   const journeyMenuId =
-    routeMenuId !== null &&
-    hasPublishJourney(routeMenuId) &&
-    localOnly.some((menu) => menu.id === routeMenuId)
+    routeMenuId !== null && hasPublishJourney(routeMenuId) && localDraftDoc?.id === routeMenuId
       ? routeMenuId
       : null;
-  const autoClaimDrafts = draftsForAutoImport(localOnly, journeyMenuId);
+  const autoClaimDrafts = draftsForAutoImport(autoClaimPool, journeyMenuId);
   const autoClaimMenuIds = autoClaimDrafts.map((menu) => menu.id);
 
   // "pending" and "unavailable" are real answers, not stand-ins for "none".
@@ -235,16 +238,21 @@ export function useDraftClaims({
         addServerId(id);
         await adoptAttachedMenu(id, restaurantId, report.accessById[id]);
       }
+      // Dissolve what the account just took: a leftover row would come
+      // back as an anonymous draft on sign-out. A skipped row already
+      // lives on the account — dissolve it only when it carries nothing
+      // new; ahead-edits are kept for the open-time reconcile instead of
+      // being silently dropped.
+      const dissolvable = [...report.imported];
       for (const id of report.skipped) {
         addServerId(id);
         await adoptAttachedMenu(id, restaurantId);
-      }
-      // Claimed rows are provably the account's copies: stamp them so a
-      // later sign-out hides them instead of showing stale doppelgängers.
-      if (accountKey) {
-        await stampClaimedMenus([...report.imported, ...report.skipped], accountKey, (id) =>
-          getMenu(id)
-        );
+        try {
+          const [local, server] = await Promise.all([getLocalDraftById(id), fetchServerMenu(id)]);
+          if (menuContentHash(local) === menuContentHash(server.doc)) dissolvable.push(id);
+        } catch {
+          // Keep on any doubt: a leftover row retries next sign-in.
+        }
       }
       // The claim may have run while a draft was open (signing in inside
       // the publish wizard). The editor still holds a null baseline for
@@ -257,16 +265,13 @@ export function useDraftClaims({
         // Never fail the claim over it: the row is imported and stamped.
         await onClaimedOpenDoc(openId).catch(() => undefined);
       }
-      // Dissolve what the account just took: a leftover row would come
-      // back as an anonymous draft on sign-out. Skipped rows stay — they
-      // may be ahead of the server, and the heal triages those on open.
-      for (const id of report.imported) {
+      for (const id of dissolvable) {
         await dissolveBrowserMenu(id);
       }
       // No notice: sign-in claims the drafts silently — the rows simply
       // appear in My menus, and a stranded row retries next sign-in.
       await refreshLibrary();
-      void mergeAccountMenus(activeRestaurantId);
+      void refreshAccountMenus(activeRestaurantId);
     } catch {
       setClaimError(
         "We couldn't read the menus saved in this browser. They are still here — they will join your account the next time you sign in."
@@ -313,11 +318,10 @@ export function useDraftClaims({
    * caller may file in.
    */
   async function handlePublishJourneyClaim(menuId: string) {
-    const actor = accountKey;
-    if (!signedIn || !actor) return;
+    if (!signedIn || !accountKey) return;
     setClaimError(null);
     try {
-      const draft = await getMenu(menuId).catch(() => null);
+      const draft = await getLocalDraftById(menuId).catch(() => null);
       if (!draft) return;
       let targetId: string;
       if (canFileBrowserDrafts && activeRestaurantId) {
@@ -328,7 +332,7 @@ export function useDraftClaims({
         // Same door as the generic import and the editor's autosave: the
         // account's first café is created once, by whichever path asks first.
         const created = await ensureFirstRestaurant(
-          actor,
+          accountKey,
           suggestRestaurantName([draft.title]) ?? "My restaurant"
         );
         workspace.addRestaurant(created);
@@ -350,7 +354,6 @@ export function useDraftClaims({
       } else {
         await adoptAttachedMenu(menuId, targetId);
       }
-      await stampClaimedMenus([menuId], actor, (id) => getMenu(id));
       // The wizard holds the open row on a null baseline; reconcile it to
       // the agreed revision so the next save stays on the account.
       if (getOpenDocId() === menuId) {
@@ -364,7 +367,7 @@ export function useDraftClaims({
       // Silent by design: the emailed link already promised this menu joins
       // the account, so no banner celebrates it.
       await refreshLibrary();
-      void mergeAccountMenus(activeRestaurantId);
+      void refreshAccountMenus(activeRestaurantId);
     } catch {
       setClaimError(
         "We couldn't add your menu to your account. It is still saved in this browser — it will join your account the next time you sign in."
@@ -380,27 +383,27 @@ export function useDraftClaims({
    * stay: an attached menu still exists, on the account.
    */
   async function dissolveBrowserMenu(menuId: string) {
+    // The slot is the only row that can exist: empty it when the dissolved
+    // id is the draft it holds, photo and all. Legacy multi-row browsers
+    // are folded by the startup migration before any dissolve can name one
+    // of their rows.
     try {
-      await deleteMenu(menuId);
+      const slot = await getLocalDraft().catch(() => null);
+      if (slot && slot.id === menuId) await clearLocalDraft();
     } catch {
-      // The stamp already hides the row; the next save's prune retries.
+      // The next claim retries the slot.
     }
-    try {
-      await deleteImage(menuId);
-    } catch {
-      // Source photo only; the account copy is unaffected.
-    }
-    await clearDraftOrigin(menuId);
   }
 
   async function wipeBrowserMenus(menuIds: readonly string[]) {
+    // The slot is the only row that can exist: empty it when it is named.
+    // Legacy multi-row browsers are folded by the startup migration before
+    // any wipe can name one of their rows.
+    const slot = await getLocalDraft().catch(() => null);
+    if (slot && menuIds.includes(slot.id)) {
+      await clearLocalDraft().catch(() => undefined);
+    }
     for (const menuId of menuIds) {
-      try {
-        await deleteMenu(menuId);
-      } catch {
-        // One stubborn row never blocks the rest.
-      }
-      await clearDraftOrigin(menuId);
       clearWizardState(menuId);
       clearWizardLinkSent(menuId);
       forgetPublishJourney(menuId);
@@ -422,7 +425,7 @@ export function useDraftClaims({
     const demo: string[] = [];
     for (const id of ids) {
       try {
-        const doc = await getMenu(id);
+        const doc = await getLocalDraftById(id);
         (doc.source?.provider === DEMO_PROVIDER ? demo : real).push(id);
       } catch {
         real.push(id);
@@ -488,7 +491,7 @@ export function useDraftClaims({
       !decidePublishJourneyClaim({
         signedIn,
         mayFile: canFileBrowserDrafts || (restaurantList?.length ?? 0) === 0,
-        journeyDraftLocal: localOnly.some((menu) => menu.id === menuId),
+        journeyDraftLocal: localDraftDoc?.id === menuId,
         alreadyClaimed: journeyClaimRef.current === `${accountKey}:${menuId}`,
       })
     )
@@ -501,7 +504,7 @@ export function useDraftClaims({
     accountKey,
     routeMenuId,
     serverIds,
-    localOnly,
+    localDraftDoc,
     canFileBrowserDrafts,
     restaurantList,
     ownedRestaurantsForAccount,

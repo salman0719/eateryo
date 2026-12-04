@@ -108,6 +108,7 @@ export function OrderPagePreview({
       search.categories.map((match) => ({
         id: `category-${match.category.id}`,
         label: match.category.name,
+        count: match.items.length,
       })),
     [search.categories]
   );

@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 
-import type { DinerThemePreset } from "./schema";
+import type { DinerCategoryNav, DinerDishLayout, DinerThemePreset } from "./schema";
 
 /**
  * Preset variable overrides for the diner subtree. Values come from the
@@ -198,3 +198,15 @@ export function dinerThemeStyle(preset: DinerThemePreset): CSSProperties {
 export function isDarkDinerPreset(preset: DinerThemePreset): boolean {
   return DINER_THEME_PRESETS_UI[preset].dark === true;
 }
+
+export const DINER_CATEGORY_NAV_UI: Record<DinerCategoryNav, { label: string; blurb: string }> = {
+  pills: { label: "Pill rail", blurb: "Compact row; the active category fills." },
+  underline: { label: "Underline tabs", blurb: "Quiet tab bar with a thin active rule." },
+  sheet: { label: "Category sheet", blurb: "One button; the full list rises as a sheet." },
+};
+
+export const DINER_DISH_LAYOUT_UI: Record<DinerDishLayout, { label: string; blurb: string }> = {
+  carousel: { label: "Dish carousel", blurb: "Snapping row of photo cards." },
+  rows: { label: "Rows", blurb: "Compact list with a small photo." },
+  grid: { label: "Photo grid", blurb: "Two-up photo tiles." },
+};

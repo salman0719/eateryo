@@ -21,12 +21,15 @@ import { PublishWizard } from "@/components/menu-editor/publish-wizard";
 import type { MenuDocument } from "@/features/menu/schema";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import {
-  cacheMenu,
-  getImage,
-  getMenu,
-  listMenus,
+  getLocalDraft,
+  getLocalDraftById,
+  readImageById,
+  saveLocalDraft,
+  saveLocalDraftImage,
+} from "@/features/menu/local-draft";
+import {
+  menuSummaryFromDoc,
   saveImage,
-  saveMenu,
   StorageError,
   type MenuSummary,
 } from "@/features/menu/storage";
@@ -56,12 +59,7 @@ import {
 import { useFeatureFlags } from "@/features/flags/client";
 import { fetchLaunchStatus } from "@/features/launch/client";
 import { cardsPrintedOnThisDevice, launchProgress } from "@/features/launch/progress";
-import {
-  accessCan,
-  accessIsStaff,
-  isPublishedOnlyAccess,
-  type MenuAccess,
-} from "@/features/tenancy/access";
+import { accessCan, accessIsStaff, type MenuAccess } from "@/features/tenancy/access";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 import { useLibrary } from "@/features/menus/library-context";
 import { useActiveMenu } from "@/features/menus/active-menu";
@@ -70,21 +68,8 @@ import { useDraftClaims } from "@/features/menus/draft-claims";
 import { useCapture } from "@/features/capture/use-capture";
 import { usePublication } from "@/features/publishing/use-publication";
 import { useNavigation } from "@/features/navigation/navigation-context";
-import {
-  collectSignOutDissolveIds,
-  getDraftOrigin,
-  listDraftOrigins,
-  unstampedIds,
-  visibleMenuIds,
-} from "@/features/menus/draft-origins";
 import { resumeBannerReady } from "@/features/menus/claim-local-drafts";
-import {
-  decideMenuOpen,
-  isSessionGateMessage,
-  menuOpenBlockedMessage,
-  sessionLoaderCovers,
-  type SessionState,
-} from "@/features/session/state";
+import { sessionLoaderCovers, type SessionState } from "@/features/session/state";
 import {
   decideMenuMembership,
   membershipFlag,
@@ -128,7 +113,6 @@ export function AppShell() {
   // so every screen reads the same list and the same membership markers.
   const {
     menus,
-    originList,
     libraryLoading,
     libraryError,
     storageDown,
@@ -143,7 +127,7 @@ export function AppShell() {
     accountMenusSettledRef,
     refreshLibrary,
     reportLibraryError,
-    mergeAccountMenus,
+    refreshAccountMenus,
     retryAccountCheck,
     resetAccountAnswer,
     rememberMenuCafe,
@@ -212,7 +196,6 @@ export function AppShell() {
     importError,
     getOpenDoc,
     getOpenDocId,
-    openBaseline,
     onServerRevision,
     onClaimedOpenDoc,
     onMenuRenamed,
@@ -220,9 +203,7 @@ export function AppShell() {
     changeDoc: handleDocChange,
     flushSave,
     ensureServerTarget,
-    cacheServerDraft,
-    pruneSignedOutOthers,
-    healStampedDrafts,
+    adoptServerDraft,
     handleLoadServerVersion,
     handleKeepMyVersion,
     handleExportJson,
@@ -247,7 +228,6 @@ export function AppShell() {
     openDoc,
     forgetOpenDoc,
     onMenuRenamed,
-    openBaseline,
     onServerRevision,
   });
 
@@ -307,19 +287,12 @@ export function AppShell() {
   } = useCapture({
     confirmDiscard,
     ensureServerTarget,
-    cacheServerDraft,
-    pruneSignedOutOthers,
+    adoptServerDraft,
     // The review stop scrolls itself to the top of the page when it opens.
     revealResult: () => setCaptureView("review"),
     reportError: reportLibraryError,
   });
-  /**
-   * The ownership wall's sentence is only true while nobody is known, so it is
-   * derived away the moment a session settles signed in — never cleared by an
-   * effect that could render it for a frame first (015). Derived, not deleted:
-   * the stored message is what a later genuine sign-out has to say.
-   */
-  const visibleLibraryError = signedIn && isSessionGateMessage(libraryError) ? null : libraryError;
+  const visibleLibraryError = libraryError;
   // Server-evaluated release decisions (A4). Both assistant flags default
   // off, so the tab and panel appear only for a released account or a
   // preview link; the loading state below avoids flashing “unavailable” while
@@ -433,35 +406,25 @@ export function AppShell() {
   /**
    * The plain "Sign in" buttons (brand row, sidebar account, library gate,
    * publish panel): signed out with a real local menu, the owner chooses
-   * before leaving. Add → the ids attach on login; delete → they are wiped
-   * on login; staying is always one Escape away. Sample rows are
-   * disregarded without asking, stamped rows stay for the claim without
-   * asking; without any anonymous menu the link navigates immediately.
+   * before leaving. Add → the id attaches on login; delete → it is wiped
+   * on login; staying is always one Escape away. A sample draft is
+   * disregarded without asking; without any draft the link navigates
+   * immediately. The slot is the whole signed-out library: one card or
+   * none — legacy rows are folded by the startup migration.
    */
   async function requestDirectSignIn() {
     if (signedInRef.current) {
       router.push("/sign-in");
       return;
     }
-    let existing: MenuSummary[] = [];
-    try {
-      existing = await listMenus();
-    } catch {
-      existing = [];
-    }
-    const titles = new Map(existing.map((menu) => [menu.id, menu.title] as [string, string]));
+    const slot = await getLocalDraft().catch(() => null);
+    const existing: MenuSummary[] = slot ? [menuSummaryFromDoc(slot)] : [];
     const { real, demo } = await partitionRealMenus(existing.map((menu) => menu.id));
-    // Stamped rows belong to an account — the claim moves them, the heal
-    // triages them — so the choice names only anonymous drafts and never
-    // asks about a menu that is already on one.
-    const askable = unstampedIds(real, await listDraftOrigins().catch(() => []));
-    const realTitles = new Map(
-      real.map((id) => [id, titles.get(id)] as [string, string | undefined])
-    );
+    const askable = real;
+    const realTitles = new Map(real.map((id) => [id, slot?.title] as [string, string | undefined]));
     if (askable.length === 0) {
-      // Only sample rows, stamped rows, or nothing at all: no
-      // confirmation, the demo data is simply disregarded on the way in
-      // and stamped rows stay for the claim.
+      // Only a sample draft, or nothing at all: no confirmation, the demo
+      // data is simply disregarded on the way in.
       for (const id of demo) await dissolveBrowserMenu(id);
       router.push("/sign-in");
       return;
@@ -507,7 +470,7 @@ export function AppShell() {
     await flushSave();
     clearImage();
     await refreshLibrary();
-    void mergeAccountMenus(activeRestaurantId);
+    void refreshAccountMenus(activeRestaurantId);
     navigate({ screen: "library" }, { flushCurrent: false });
   }
 
@@ -545,12 +508,6 @@ export function AppShell() {
       // A failure throws to the result screen's error path with the data
       // intact, so the next press retries instead of forking a local copy.
       if (signedInRef.current) {
-        if (storageDownRef.current) {
-          throw new StorageError(
-            "unavailable",
-            "Browser storage is unavailable, so the menu can't be cached. Try again."
-          );
-        }
         const alreadyOnServer = serverIdsRef.current.has(doc.id);
         if (alreadyOnServer) {
           const access = menuAccessRef.current.get(doc.id);
@@ -582,33 +539,33 @@ export function AppShell() {
             // Image is optional; the menu matters.
           }
         }
-        const cached = await cacheServerDraft(server);
+        const cached = await adoptServerDraft(server);
         await refreshLibrary();
-        await openDoc(cached, firstPage ? firstPage.file : null, updateRoute, server.access);
+        await openDoc(
+          cached,
+          firstPage ? firstPage.file : null,
+          updateRoute,
+          server.access,
+          server
+        );
         return cached;
       }
-      const saved = storageDownRef.current ? doc : await saveMenu(doc);
+      // Signed out the slot overwrite is the single-draft invariant.
+      const saved = storageDownRef.current ? doc : await saveLocalDraft(doc);
       if (firstPage && !storageDownRef.current) {
         try {
           // One blob per menu: the first page stands in as the source image.
-          await saveImage(saved.id, firstPage.file);
+          await saveLocalDraftImage(firstPage.file);
         } catch {
           // Image is optional; the menu matters.
         }
       }
-      await pruneSignedOutOthers(saved.id);
       if (!storageDownRef.current) await refreshLibrary();
       await openDoc(saved, firstPage ? firstPage.file : null, updateRoute, "local");
       return saved;
     }
     const doc = demoDoc ?? createSampleMenuDocument();
     if (signedInRef.current) {
-      if (storageDownRef.current) {
-        throw new StorageError(
-          "unavailable",
-          "Browser storage is unavailable, so the menu can't be cached. Try again."
-        );
-      }
       const demoTarget = await ensureServerTarget(doc.title);
       if (!demoTarget) {
         throw new StorageError(
@@ -626,13 +583,12 @@ export function AppShell() {
           throw serverError;
         }
       }
-      const cached = await cacheServerDraft(demoServer);
+      const cached = await adoptServerDraft(demoServer);
       await refreshLibrary();
-      await openDoc(cached, null, updateRoute, demoServer.access);
+      await openDoc(cached, null, updateRoute, demoServer.access, demoServer);
       return cached;
     }
-    const saved = storageDownRef.current ? doc : await saveMenu(doc);
-    await pruneSignedOutOthers(saved.id);
+    const saved = storageDownRef.current ? doc : await saveLocalDraft(doc);
     if (!storageDownRef.current) await refreshLibrary();
     await openDoc(saved, null, updateRoute, "local");
     return saved;
@@ -721,27 +677,11 @@ export function AppShell() {
 
   const assistantPending = sessionPending || (signedIn && featureFlagsLoading);
 
-  // Sign-out is a privacy boundary: stamped rows belong to their owner and
-  // never render for anyone else (or for nobody signed out); anonymous rows
-  // are the shared working set. Hidden rows also stay out of the claim
-  // offer, the manual import, the tab count, and the restaurant name guess.
-  // A published-only reader gets the live snapshot even when this browser's
-  // cached row is stamped to the account that wrote the draft (the owner
-  // sharing a device with staff). The server has already projected the
-  // content to the published revision, so the row is safe to show.
-  const sharedLiveMenuIds = new Set(
-    [...serverIds].filter((id) => isPublishedOnlyAccess(menuAccess.get(id)))
-  );
-  const visibleIds = new Set(
-    visibleMenuIds(
-      menus.map((menu) => menu.id),
-      originList,
-      signedIn ? accountKey : null,
-      sharedLiveMenuIds
-    )
-  );
-  const visibleMenus = menus.filter((menu) => visibleIds.has(menu.id));
-  const hasHiddenMenus = visibleMenus.length !== menus.length;
+  // Sign-out is a privacy boundary: with no browser cache there is nothing
+  // to hide — the account list renders for its owner, the slot for nobody
+  // signed out. Nothing is filtered, so nothing can leak through a filter.
+  const visibleMenus = menus;
+  const hasHiddenMenus = false;
   /**
    * The chip column may only speak once the account's menu list has been read
    * (001). Before that an empty id set is "not asked yet", so the rows keep
@@ -1011,7 +951,7 @@ export function AppShell() {
       let imageCancelled = false;
       void (async () => {
         try {
-          const stored = await getImage(menuId);
+          const stored = await readImageById(menuId);
           if (imageCancelled || getOpenDocId() !== menuId) return;
           showImage(stored?.blob ? URL.createObjectURL(stored.blob) : null);
         } catch {
@@ -1029,59 +969,36 @@ export function AppShell() {
 
     void (async () => {
       try {
+        // An unanswered session decides nothing — the effect re-runs when
+        // the read settles.
+        if (sessionStateRef.current === "unknown") {
+          if (cancelled) return;
+          openedRouteMenuRef.current = null;
+          return;
+        }
         let doc: MenuDocument;
         let imageBlob: Blob | null = null;
         let accessHint: MenuAccess | undefined;
-        try {
-          doc = await getMenu(menuId);
-          // The device stamp is a privacy boundary, not an accusation (015): a
-          // row stamped to this account is the account's own copy, an unstamped
-          // row is the shared anonymous working set, and only a row stamped to
-          // somebody else stays shut. An unanswered session decides nothing
-          // here — the effect re-runs when the read settles.
-          const origin = await getDraftOrigin(menuId).catch(() => undefined);
-          // The server's own list is the second authority for a shared
-          // browser: a published menu it listed for this account opens even
-          // when the local row is stamped to the owner who wrote the draft.
-          const sharedPublished =
-            accountMenusSettledRef.current === accountKeyRef.current &&
-            isPublishedOnlyAccess(menuAccessRef.current.get(menuId));
-          const access = decideMenuOpen({
-            session: sessionStateRef.current,
-            stampAccountId: origin?.accountId,
-            accountKey: accountKeyRef.current,
-            sharedPublished,
-            accountReadPending: signedIn && serverMenusReadFor !== accountKey,
-          });
-          if (access.state === "wait") {
-            if (cancelled) return;
-            openedRouteMenuRef.current = null;
-            return;
-          }
-          if (access.state === "blocked") {
-            // A torn-down run must never navigate: this was the one branch in
-            // the effect without the cancellation guard (015).
-            if (cancelled) return;
-            reportLibraryError(menuOpenBlockedMessage(access.reason));
-            openedRouteMenuRef.current = null;
-            navigate({ screen: "library" }, { replace: true });
-            return;
-          }
-          try {
-            imageBlob = (await getImage(menuId))?.blob ?? null;
-          } catch {
-            imageBlob = null;
-          }
-        } catch (localError) {
-          if (!signedIn) throw localError;
+        let serverBaseline: ServerMenu | null = null;
+        // No browser rows while signed in: the account is the only source,
+        // and nothing is cached on the way in. Signed out the slot is the
+        // only row this URL can name — a miss means another browser's menu.
+        if (signedIn) {
           const serverMenu = await fetchServerMenu(menuId);
           rememberMenuCafe(serverMenu.id, serverMenu.restaurantId);
           doc = serverMenu.doc;
           accessHint = serverMenu.access;
-          await cacheMenu(doc).catch(() => undefined);
+          serverBaseline = serverMenu;
           await refreshLibrary();
+        } else {
+          doc = await getLocalDraftById(menuId);
         }
-        if (!cancelled) await openDocEvent(doc, imageBlob, false, accessHint);
+        try {
+          imageBlob = (await readImageById(menuId))?.blob ?? null;
+        } catch {
+          imageBlob = null;
+        }
+        if (!cancelled) await openDocEvent(doc, imageBlob, false, accessHint, serverBaseline);
       } catch {
         if (cancelled) return;
         openedRouteMenuRef.current = null;
@@ -1164,32 +1081,17 @@ export function AppShell() {
         // the same false chip.
         resetAccountAnswer();
       });
-      // Server-only at rest: account copies proved in sync leave with the
-      // session, so a later sign-in never asks about a menu that is
-      // already there. Anything unproven stays hidden until the heal (or
-      // the claim) sees it — an interrupted edit is never dissolved.
-      const leavingAccount = prevAccountKeyRef.current;
+      // Server-only at rest: with no browser cache there is nothing to
+      // dissolve — the session end just re-reads the signed-out library.
       prevAccountKeyRef.current = null;
-      if (leavingAccount) {
-        void (async () => {
-          try {
-            for (const id of await collectSignOutDissolveIds(leavingAccount, getMenu)) {
-              await dissolveBrowserMenu(id);
-            }
-          } catch {
-            // Best-effort: leftovers stay stamped and hidden, never asked about.
-          }
-          await refreshLibrary();
-        })();
-      }
+      void refreshLibrary();
       return;
     }
-    // Sign-in: merge account menus into the library, heal interrupted work
-    // from closed menus, and reconcile a menu that was already open. A menu
-    // that was never moved to the account stays local-only (serverBaseRef
-    // stays null), so this cannot loop.
+    // Sign-in: the account read fills the library, and a menu that was
+    // already open reconciles itself. A menu that was never moved to the
+    // account stays local-only (serverBaseRef stays null), so this cannot
+    // loop.
     void Promise.resolve().then(refreshLibrary);
-    void Promise.resolve().then(healStampedDrafts);
     // The document that was already open reconciles itself; the shell only
     // follows it with the publication answer.
     const openDocId = resyncOpenDoc();
@@ -1413,7 +1315,6 @@ export function AppShell() {
           onNew={(suggestedTitle?: string) => void newMenu(suggestedTitle)}
           onRename={(id, title) => void renameMenu(id, title)}
           onDelete={(id) => void handleDeleteMenu(id)}
-          onSignIn={!signedIn ? () => void requestDirectSignIn() : undefined}
         />
       )}
 
