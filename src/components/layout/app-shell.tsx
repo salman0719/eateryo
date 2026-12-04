@@ -22,6 +22,7 @@ import type { MenuDocument } from "@/features/menu/schema";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import {
   getLocalDraft,
+  getLocalDraftById,
   localDraftSummary,
   readImageById,
   readMenuById,
@@ -71,16 +72,13 @@ import { usePublication } from "@/features/publishing/use-publication";
 import { useNavigation } from "@/features/navigation/navigation-context";
 import {
   collectSignOutDissolveIds,
-  getDraftOrigin,
   listDraftOrigins,
   unstampedIds,
   visibleMenuIds,
 } from "@/features/menus/draft-origins";
 import { resumeBannerReady } from "@/features/menus/claim-local-drafts";
 import {
-  decideMenuOpen,
   isSessionGateMessage,
-  menuOpenBlockedMessage,
   sessionLoaderCovers,
   type SessionState,
 } from "@/features/session/state";
@@ -211,7 +209,6 @@ export function AppShell() {
     importError,
     getOpenDoc,
     getOpenDocId,
-    openBaseline,
     onServerRevision,
     onClaimedOpenDoc,
     onMenuRenamed,
@@ -221,7 +218,6 @@ export function AppShell() {
     ensureServerTarget,
     adoptServerDraft,
     pruneSignedOutOthers,
-    healStampedDrafts,
     handleLoadServerVersion,
     handleKeepMyVersion,
     handleExportJson,
@@ -246,7 +242,6 @@ export function AppShell() {
     openDoc,
     forgetOpenDoc,
     onMenuRenamed,
-    openBaseline,
     onServerRevision,
   });
 
@@ -1019,59 +1014,32 @@ export function AppShell() {
 
     void (async () => {
       try {
+        // An unanswered session decides nothing — the effect re-runs when
+        // the read settles.
+        if (sessionStateRef.current === "unknown") {
+          if (cancelled) return;
+          openedRouteMenuRef.current = null;
+          return;
+        }
         let doc: MenuDocument;
         let imageBlob: Blob | null = null;
         let accessHint: MenuAccess | undefined;
-        try {
-          // Account caches first, then the signed-out slot.
-          doc = await readMenuById(menuId);
-          // The device stamp is a privacy boundary, not an accusation (015): a
-          // row stamped to this account is the account's own copy, an unstamped
-          // row is the shared anonymous working set, and only a row stamped to
-          // somebody else stays shut. An unanswered session decides nothing
-          // here — the effect re-runs when the read settles.
-          const origin = await getDraftOrigin(menuId).catch(() => undefined);
-          // The server's own list is the second authority for a shared
-          // browser: a published menu it listed for this account opens even
-          // when the local row is stamped to the owner who wrote the draft.
-          const sharedPublished =
-            accountMenusSettledRef.current === accountKeyRef.current &&
-            isPublishedOnlyAccess(menuAccessRef.current.get(menuId));
-          const access = decideMenuOpen({
-            session: sessionStateRef.current,
-            stampAccountId: origin?.accountId,
-            accountKey: accountKeyRef.current,
-            sharedPublished,
-            accountReadPending: signedIn && serverMenusReadFor !== accountKey,
-          });
-          if (access.state === "wait") {
-            if (cancelled) return;
-            openedRouteMenuRef.current = null;
-            return;
-          }
-          if (access.state === "blocked") {
-            // A torn-down run must never navigate: this was the one branch in
-            // the effect without the cancellation guard (015).
-            if (cancelled) return;
-            reportLibraryError(menuOpenBlockedMessage(access.reason));
-            openedRouteMenuRef.current = null;
-            navigate({ screen: "library" }, { replace: true });
-            return;
-          }
-          try {
-            imageBlob = (await readImageById(menuId))?.blob ?? null;
-          } catch {
-            imageBlob = null;
-          }
-        } catch (localError) {
-          // No local row: signed in, the account is the only other place
-          // a menu can come from — nothing is cached on the way in.
-          if (!signedIn) throw localError;
+        // No browser rows while signed in: the account is the only source,
+        // and nothing is cached on the way in. Signed out the slot is the
+        // only row this URL can name — a miss means another browser's menu.
+        if (signedIn) {
           const serverMenu = await fetchServerMenu(menuId);
           rememberMenuCafe(serverMenu.id, serverMenu.restaurantId);
           doc = serverMenu.doc;
           accessHint = serverMenu.access;
           await refreshLibrary();
+        } else {
+          doc = await getLocalDraftById(menuId);
+        }
+        try {
+          imageBlob = (await readImageById(menuId))?.blob ?? null;
+        } catch {
+          imageBlob = null;
         }
         if (!cancelled) await openDocEvent(doc, imageBlob, false, accessHint);
       } catch {
@@ -1176,12 +1144,11 @@ export function AppShell() {
       }
       return;
     }
-    // Sign-in: merge account menus into the library, heal interrupted work
-    // from closed menus, and reconcile a menu that was already open. A menu
-    // that was never moved to the account stays local-only (serverBaseRef
-    // stays null), so this cannot loop.
+    // Sign-in: the account read fills the library, and a menu that was
+    // already open reconciles itself. A menu that was never moved to the
+    // account stays local-only (serverBaseRef stays null), so this cannot
+    // loop.
     void Promise.resolve().then(refreshLibrary);
-    void Promise.resolve().then(healStampedDrafts);
     // The document that was already open reconciles itself; the shell only
     // follows it with the publication answer.
     const openDocId = resyncOpenDoc();

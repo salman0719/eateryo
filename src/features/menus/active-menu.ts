@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { SaveState } from "@/components/menu-editor/menu-editor";
-import { readMenuById, saveLocalDraft } from "@/features/menu/local-draft";
+import { saveLocalDraft } from "@/features/menu/local-draft";
 import {
   downloadTextFile,
   menuFilename,
@@ -14,15 +14,6 @@ import {
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
 import { deleteMenu, listMenus, StorageError } from "@/features/menu/storage";
-import {
-  decideHeal,
-  getDraftOrigin,
-  listDraftOrigins,
-  menuContentHash,
-  refreshDraftSync,
-  stampDraftOrigin,
-  type DraftOrigin,
-} from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import { decideMenuMembership } from "@/features/menus/membership";
 import { forgetPendingNewMenu, isPendingNewMenu } from "@/features/menus/routed-doc";
@@ -34,7 +25,7 @@ import {
   type ServerMenu,
 } from "@/features/menus/sync";
 import { useNavigation } from "@/features/navigation/navigation-context";
-import { accessCan, isPublishedOnlyAccess, type MenuAccess } from "@/features/tenancy/access";
+import { accessCan, type MenuAccess } from "@/features/tenancy/access";
 import { ensureFirstRestaurant } from "@/features/tenancy/first-restaurant";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 
@@ -143,58 +134,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     };
   }, []);
 
-  /**
-   * Push interrupted work from closed menus after a same-account return.
-   * Only rows stamped to this account whose server revision is untouched
-   * are pushed; anything diverged on both sides waits for the next open,
-   * which raises the explicit conflict choice instead. Reads across both
-   * locations, so a stamped slot draft kept after a skipped claim heals
-   * like any cached row. Best-effort: every failure mode leaves the
-   * browser copy alone for the offer/manual path.
-   */
-  async function healStampedDrafts() {
-    const actor = accountKeyRef.current;
-    if (!signedInRef.current || !actor) return;
-    let origins: DraftOrigin[];
-    try {
-      origins = await listDraftOrigins();
-    } catch {
-      return;
-    }
-    let healedAny = false;
-    for (const origin of origins.filter((item) => item.accountId === actor)) {
-      if (docRef.current?.id === origin.menuId) continue;
-      if (!accessCan(menuAccessRef.current.get(origin.menuId), "menus.write")) continue;
-      try {
-        const local = await readMenuById(origin.menuId);
-        const server = await fetchServerMenu(origin.menuId);
-        const healedLocalHash = menuContentHash(local);
-        if (sameMenuContent(server.doc, local)) {
-          await refreshDraftSync(origin.menuId, actor, server.updatedAt, healedLocalHash);
-          continue;
-        }
-        const decision = decideHeal({
-          contentEqual: false,
-          localUpdatedAt: local.updatedAt,
-          lastSyncedUpdatedAt: origin.lastSyncedUpdatedAt,
-          serverUpdatedAt: server.updatedAt,
-          localHash: healedLocalHash,
-          serverHash: menuContentHash(server.doc),
-          lastSyncedHash: origin.lastSyncedHash ?? "",
-        });
-        if (decision !== "push") continue;
-        const pushed = await updateServerMenu(local.id, local, server.updatedAt);
-        await refreshDraftSync(local.id, actor, pushed.updatedAt, healedLocalHash);
-        healedAny = true;
-      } catch {
-        // Never on the server, unreachable, or unreadable: the offer/manual
-        // path or the next open handles it. Never throw from the heal.
-        continue;
-      }
-    }
-    if (healedAny) await refreshLibrary();
-  }
-
   // --- Filing a menu ------------------------------------------------------
 
   /**
@@ -254,8 +193,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
    */
   async function adoptServerDraft(server: ServerMenu): Promise<MenuDocument> {
     const doc = server.doc;
-    const actor = accountKeyRef.current;
-    if (actor) await refreshDraftSync(doc.id, actor, server.updatedAt, menuContentHash(doc));
     addServerId(doc.id);
     setMenuAccessFor(doc.id, server.access);
     rememberMenuCafe(doc.id, server.restaurantId);
@@ -327,13 +264,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       // push below reconciles the in-memory document directly.
       const saved = signedInRef.current ? doc : await saveLocalDraft(doc);
       lastSavedRef.current = JSON.stringify(saved);
-      // Record whose work this is while the session is live. The stamp
-      // keeps the last agreed revision when there is no new baseline, so a
-      // later return can tell interrupted work from a stale cache.
-      const actor = signedInRef.current ? accountKeyRef.current : null;
-      if (actor && accessCan(menuAccessRef.current.get(saved.id), "menus.write")) {
-        await stampDraftOrigin(saved.id, actor, serverBaseRef.current ?? "");
-      }
       // The library reads the account while signed in: only a new row
       // (created above) changes it, and that branch already refreshed.
       if (!signedInRef.current) await refreshLibrary();
@@ -373,8 +303,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     try {
       const pushed = await updateServerMenu(saved.id, saved, serverBaseRef.current);
       serverBaseRef.current = pushed.updatedAt;
-      const actor = accountKeyRef.current;
-      if (actor) await refreshDraftSync(saved.id, actor, pushed.updatedAt, menuContentHash(saved));
       setSaveState(savedState("Saved to your account."));
       return true;
     } catch (error) {
@@ -504,10 +432,9 @@ export function useActiveMenu(options: ActiveMenuOptions) {
 
   /**
    * Reconcile a just-opened menu with the account (signed in only). The
-   * account is authoritative: when it holds a different revision, adopt it
-   * and keep IndexedDB in step as the cache. Menus that were never added to
-   * the account stay in this browser — "Add to account" is the explicit path
-   * for those.
+   * account is authoritative: the opener already fetched it, so equality
+   * just names the push baseline — any divergence is someone else's write
+   * and raises the explicit conflict choice instead of overwriting.
    */
   async function syncWithAccount(localDoc: MenuDocument) {
     serverBaseRef.current = null;
@@ -519,79 +446,15 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       const serverMenu = await fetchServerMenu(localDoc.id);
       rememberMenuCafe(localDoc.id, serverMenu.restaurantId);
       const serverAccess = serverMenu.access;
-      // A write-capable caller may be editable as soon as access is known. A
-      // read-only caller waits for the server's document to replace whatever
-      // this browser cached, so a stale draft is never painted as preview.
+      // A write-capable caller may be editable as soon as access is known.
       const serverCanWrite = accessCan(serverAccess, "menus.write");
       if (serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
       if (docRef.current?.id !== localDoc.id) return;
-      const actor = signedInRef.current ? accountKeyRef.current : null;
-      const staffOnly = !serverCanWrite;
-      const origin = actor ? await getDraftOrigin(localDoc.id).catch(() => undefined) : undefined;
-      if (origin && actor && origin.accountId !== actor) {
-        // Another account's cached row on this device: never touch its
-        // draft. The exception is a published menu the server just listed
-        // for this read-only caller — that is the shared live snapshot, and
-        // the next step replaces the cached draft with it.
-        if (!isPublishedOnlyAccess(serverAccess)) {
-          removeServerId(localDoc.id);
-          setMenuAccessFor(localDoc.id, "none");
-          setSaveState(savedState("Saved in this browser — not in your account."));
-          return;
-        }
-      }
-      const equal = sameMenuContent(serverMenu.doc, localDoc);
-      const localHash = menuContentHash(localDoc);
-      const decision = equal
-        ? "none"
-        : decideHeal({
-            contentEqual: false,
-            localUpdatedAt: localDoc.updatedAt,
-            lastSyncedUpdatedAt: origin?.lastSyncedUpdatedAt ?? "",
-            serverUpdatedAt: serverMenu.updatedAt,
-            localHash,
-            serverHash: menuContentHash(serverMenu.doc),
-            lastSyncedHash: origin?.lastSyncedHash ?? "",
-          });
-      if (decision === "push" && actor && !staffOnly) {
-        // Interrupted work (expired session, dropped connection) outranks an
-        // untouched server revision: push it instead of adopting over it.
-        try {
-          const pushed = await updateServerMenu(localDoc.id, localDoc, serverMenu.updatedAt);
-          if (docRef.current?.id !== localDoc.id) return;
-          serverBaseRef.current = pushed.updatedAt;
-          addServerId(localDoc.id);
-          await refreshDraftSync(localDoc.id, actor, pushed.updatedAt, localHash);
-          setSaveState(savedState("Saved to your account."));
-          await refreshLibrary();
-        } catch (pushError) {
-          if (docRef.current?.id !== localDoc.id) return;
-          if (pushError instanceof SyncError && pushError.code === "conflict") {
-            conflictRef.current = { serverUpdatedAt: pushError.currentUpdatedAt };
-            setConflict(conflictRef.current);
-            setConflictError(null);
-            setSaveState({
-              kind: "error",
-              message: "Changed on your other device — choose which version wins above.",
-            });
-          } else if (pushError instanceof SyncError && pushError.code === "forbidden") {
-            serverBaseRef.current = null;
-            setSaveState(
-              savedState("Saved in this browser — you don't have write access to this menu.")
-            );
-          } else {
-            setSaveState(
-              savedState("Saved in this browser — your account can't be reached right now.")
-            );
-          }
-        }
-        return;
-      }
       serverBaseRef.current = serverMenu.updatedAt;
       addServerId(localDoc.id);
-      if (decision === "conflict") {
-        // Both sides moved since the last agreement: an explicit choice,
-        // never a silent adopt over unsynced work.
+      if (!sameMenuContent(serverMenu.doc, localDoc)) {
+        // No browser baseline exists anymore: this is not "my unsynced
+        // work", it is a newer account revision — choose explicitly.
         setMenuAccessFor(localDoc.id, serverAccess);
         conflictRef.current = { serverUpdatedAt: serverMenu.updatedAt };
         setConflict(conflictRef.current);
@@ -602,36 +465,16 @@ export function useActiveMenu(options: ActiveMenuOptions) {
         });
         return;
       }
-      if (!equal) {
-        // Server-only: the agreed revision replaces the document outright.
-        const next: MenuDocument = serverMenu.doc;
-        if (docRef.current?.id !== localDoc.id) return;
-        docRef.current = next;
-        lastSavedRef.current = JSON.stringify(next);
-        setActiveDoc(next);
-        if (!serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
-        if (actor && !staffOnly)
-          await refreshDraftSync(localDoc.id, actor, serverMenu.updatedAt, menuContentHash(next));
-        setSaveState(savedState("Showing the version from your account."));
-        await refreshLibrary();
-        return;
-      }
       if (!serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
-      if (actor && !staffOnly)
-        await refreshDraftSync(localDoc.id, actor, serverMenu.updatedAt, localHash);
       setSaveState(savedState("Saved to your account."));
     } catch (error) {
       if (docRef.current?.id !== localDoc.id) return;
       if (error instanceof SyncError && error.code === "not_found") {
         removeServerId(localDoc.id);
-        // The server has no row: a stamp for this account, or the local answer
-        // already recorded, means a browser-only draft. Anything else is a
-        // cached menu this account may not read, so its content stays shut
-        // instead of rendering a stale draft.
-        const originNow = await getDraftOrigin(localDoc.id).catch(() => undefined);
-        const localDraft =
-          menuAccessRef.current.get(localDoc.id) === "local" ||
-          (originNow != null && originNow.accountId === accountKeyRef.current);
+        // The server has no row: only an in-memory draft the account never
+        // filed (a pending new menu) may stay open — anything else is a
+        // menu this account may not read, so its content stays shut.
+        const localDraft = menuAccessRef.current.get(localDoc.id) === "local";
         setMenuAccessFor(localDoc.id, localDraft ? "local" : "none");
         // The server finding nothing is expected for a menu that was never
         // saved — it is not news, so the status keeps saying so.
@@ -677,10 +520,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       serverBaseRef.current = serverMenu.updatedAt;
       conflictRef.current = null;
       setConflict(null);
-      const loadActor = accountKeyRef.current;
-      if (loadActor && accessCan(serverMenu.access, "menus.write")) {
-        await refreshDraftSync(doc.id, loadActor, serverMenu.updatedAt, menuContentHash(next));
-      }
       setSaveState(savedState("Showing the version from your account."));
       await refreshLibrary();
     } catch (error) {
@@ -705,9 +544,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     try {
       const pushed = await updateServerMenu(doc.id, doc, expected);
       serverBaseRef.current = pushed.updatedAt;
-      const keepActor = accountKeyRef.current;
-      if (keepActor)
-        await refreshDraftSync(doc.id, keepActor, pushed.updatedAt, menuContentHash(doc));
       conflictRef.current = null;
       setConflict(null);
       setSaveState(savedState("Saved to your account."));
@@ -805,10 +641,8 @@ export function useActiveMenu(options: ActiveMenuOptions) {
    */
   async function onClaimedOpenDoc(menuId: string) {
     const server = await fetchServerMenu(menuId);
-    const actor = accountKeyRef.current;
-    if (docRef.current?.id !== menuId || !actor) return;
+    if (docRef.current?.id !== menuId) return;
     serverBaseRef.current = server.updatedAt;
-    await refreshDraftSync(menuId, actor, server.updatedAt, menuContentHash(server.doc));
     await refreshLibrary();
     setSaveState(savedState("Saved to your account."));
   }
@@ -820,11 +654,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
    */
   function onServerRevision(menuId: string, serverUpdatedAt: string) {
     if (docRef.current?.id === menuId) serverBaseRef.current = serverUpdatedAt;
-  }
-
-  /** The agreed revision to stamp a library rename with, when `id` is open. */
-  function openBaseline(id: string): string {
-    return docRef.current?.id === id ? (serverBaseRef.current ?? "") : "";
   }
 
   /** A rename made in the library lands on the open document too. */
@@ -909,7 +738,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     importError,
     getOpenDoc,
     getOpenDocId,
-    openBaseline,
     onServerRevision,
     onClaimedOpenDoc,
     onMenuRenamed,
@@ -919,7 +747,6 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     ensureServerTarget,
     adoptServerDraft,
     pruneSignedOutOthers,
-    healStampedDrafts,
     handleLoadServerVersion,
     handleKeepMyVersion,
     handleExportJson,

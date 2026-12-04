@@ -29,7 +29,6 @@ import {
   saveLocalDraft,
   saveLocalDraftImage,
 } from "@/features/menu/local-draft";
-import { stampDraftOrigin } from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import {
   createServerMenu,
@@ -74,16 +73,14 @@ export type CaptureOptions = {
  * the editor's own state takes over from there.
  */
 export function useCapture(options: CaptureOptions) {
-  const { signedIn, accountKey } = useWorkspace();
+  const { signedIn } = useWorkspace();
   const { storageDownRef, refreshLibrary } = useLibrary();
 
   /** Session answers for async work that finishes after an await. */
   const signedInRef = useRef(signedIn);
-  const accountKeyRef = useRef<string | null>(accountKey);
   useEffect(() => {
     signedInRef.current = signedIn;
-    accountKeyRef.current = accountKey;
-  }, [signedIn, accountKey]);
+  }, [signedIn]);
 
   const [pages, setPages] = useState<PageImage[]>([]);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -386,12 +383,6 @@ export function useCapture(options: CaptureOptions) {
       }
       if (token !== draftTokenRef.current) return;
       draftDocRef.current = saved;
-      // A draft saved while signed in belongs to this account from now on:
-      // sign-out must hide it, published or not. Empty baseline — the menu
-      // is not confirmed on the server yet — and stamping never downgrades
-      // an existing stamp.
-      const autosaveActor = signedInRef.current ? accountKeyRef.current : null;
-      if (autosaveActor) await stampDraftOrigin(saved.id, autosaveActor, "");
       setDraftSave("saved");
       await refreshLibrary();
     } catch (error) {
@@ -468,8 +459,6 @@ export function useCapture(options: CaptureOptions) {
       const pushed = await updateServerMenu(next.id, next, await confirmationBaseRev(next));
       serverRevRef.current = pushed.updatedAt;
       draftDocRef.current = pushed.doc;
-      const confirmActor = accountKeyRef.current;
-      if (confirmActor) await stampDraftOrigin(pushed.id, confirmActor, "");
       setResultDoc(pushed.doc);
       setDraftSave("saved");
       await refreshLibrary();

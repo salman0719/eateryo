@@ -10,7 +10,7 @@ import {
   readMenuById,
   saveLocalDraft,
 } from "@/features/menu/local-draft";
-import { clearDraftOrigin, stampDraftOrigin } from "@/features/menus/draft-origins";
+import { clearDraftOrigin } from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import { rememberPendingNewMenu } from "@/features/menus/routed-doc";
 import {
@@ -50,8 +50,6 @@ export type MenuLifecycleOptions = {
   forgetOpenDoc(id: string): void;
   /** A rename made in the library lands on the open document too. */
   onMenuRenamed(renamed: MenuDocument): void;
-  /** The agreed revision to stamp a rename with, when `id` is the open menu. */
-  openBaseline(id: string): string;
   /** The server agreed on a revision for a menu. */
   onServerRevision(menuId: string, serverUpdatedAt: string): void;
 };
@@ -140,10 +138,6 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
           serverMenu.updatedAt
         );
         renamed = pushed.doc;
-        const renameActor = accountKeyRef.current;
-        if (renameActor && accessCan(menuAccessRef.current.get(id), "menus.write")) {
-          await stampDraftOrigin(id, renameActor, pushed.updatedAt);
-        }
         options.onServerRevision(id, pushed.updatedAt);
       } else {
         // Signed out the library is the slot: rename it in place.
