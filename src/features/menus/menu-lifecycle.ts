@@ -43,7 +43,8 @@ export type MenuLifecycleOptions = {
     doc: MenuDocument,
     imageBlob: Blob | null,
     updateRoute?: boolean,
-    accessHint?: MenuAccess
+    accessHint?: MenuAccess,
+    serverBaseline?: import("@/features/menus/sync").ServerMenu | null
   ): Promise<void>;
   /** A deleted menu cannot stay open. */
   forgetOpenDoc(id: string): void;

@@ -541,7 +541,13 @@ export function AppShell() {
         }
         const cached = await adoptServerDraft(server);
         await refreshLibrary();
-        await openDoc(cached, firstPage ? firstPage.file : null, updateRoute, server.access);
+        await openDoc(
+          cached,
+          firstPage ? firstPage.file : null,
+          updateRoute,
+          server.access,
+          server
+        );
         return cached;
       }
       // Signed out the slot overwrite is the single-draft invariant.
@@ -579,7 +585,7 @@ export function AppShell() {
       }
       const cached = await adoptServerDraft(demoServer);
       await refreshLibrary();
-      await openDoc(cached, null, updateRoute, demoServer.access);
+      await openDoc(cached, null, updateRoute, demoServer.access, demoServer);
       return cached;
     }
     const saved = storageDownRef.current ? doc : await saveLocalDraft(doc);
@@ -973,6 +979,7 @@ export function AppShell() {
         let doc: MenuDocument;
         let imageBlob: Blob | null = null;
         let accessHint: MenuAccess | undefined;
+        let serverBaseline: ServerMenu | null = null;
         // No browser rows while signed in: the account is the only source,
         // and nothing is cached on the way in. Signed out the slot is the
         // only row this URL can name — a miss means another browser's menu.
@@ -981,6 +988,7 @@ export function AppShell() {
           rememberMenuCafe(serverMenu.id, serverMenu.restaurantId);
           doc = serverMenu.doc;
           accessHint = serverMenu.access;
+          serverBaseline = serverMenu;
           await refreshLibrary();
         } else {
           doc = await getLocalDraftById(menuId);
@@ -990,7 +998,7 @@ export function AppShell() {
         } catch {
           imageBlob = null;
         }
-        if (!cancelled) await openDocEvent(doc, imageBlob, false, accessHint);
+        if (!cancelled) await openDocEvent(doc, imageBlob, false, accessHint, serverBaseline);
       } catch {
         if (cancelled) return;
         openedRouteMenuRef.current = null;

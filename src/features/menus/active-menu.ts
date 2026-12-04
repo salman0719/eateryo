@@ -390,7 +390,8 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     doc: MenuDocument,
     imageBlob: Blob | null,
     updateRoute = true,
-    accessHint?: MenuAccess
+    accessHint?: MenuAccess,
+    serverBaseline?: ServerMenu | null
   ) {
     // Publication and the other per-menu answers follow the open document.
     options.onOpenDoc(doc.id);
@@ -408,6 +409,17 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     setImportError(null);
     setEditorImage(imageBlob ? URL.createObjectURL(imageBlob) : null);
     if (updateRoute) navigate({ screen: "editor", menuId: doc.id, mode: "edit" });
+    // The opener already holds a fresh server revision: settle from it
+    // instead of fetching the same row a second time. Any later write
+    // still pushes from this baseline, so a concurrent edit conflicts.
+    if (serverBaseline && serverBaseline.id === doc.id && signedInRef.current) {
+      serverBaseRef.current = null;
+      conflictRef.current = null;
+      setConflict(null);
+      setConflictError(null);
+      settleServerBaseline(doc, serverBaseline);
+      return;
+    }
     void syncWithAccount(doc);
   }
 
@@ -417,6 +429,32 @@ export function useActiveMenu(options: ActiveMenuOptions) {
    * just names the push baseline — any divergence is someone else's write
    * and raises the explicit conflict choice instead of overwriting.
    */
+  function settleServerBaseline(localDoc: MenuDocument, serverMenu: ServerMenu) {
+    rememberMenuCafe(localDoc.id, serverMenu.restaurantId);
+    const serverAccess = serverMenu.access;
+    // A write-capable caller may be editable as soon as access is known.
+    const serverCanWrite = accessCan(serverAccess, "menus.write");
+    if (serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
+    if (docRef.current?.id !== localDoc.id) return;
+    serverBaseRef.current = serverMenu.updatedAt;
+    addServerId(localDoc.id);
+    if (!sameMenuContent(serverMenu.doc, localDoc)) {
+      // No browser baseline exists anymore: this is not "my unsynced
+      // work", it is a newer account revision — choose explicitly.
+      setMenuAccessFor(localDoc.id, serverAccess);
+      conflictRef.current = { serverUpdatedAt: serverMenu.updatedAt };
+      setConflict(conflictRef.current);
+      setConflictError(null);
+      setSaveState({
+        kind: "error",
+        message: "Changed on your other device — choose which version wins above.",
+      });
+      return;
+    }
+    if (!serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
+    setSaveState(savedState("Saved to your account."));
+  }
+
   async function syncWithAccount(localDoc: MenuDocument) {
     serverBaseRef.current = null;
     conflictRef.current = null;
@@ -425,29 +463,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     if (!signedInRef.current) return;
     try {
       const serverMenu = await fetchServerMenu(localDoc.id);
-      rememberMenuCafe(localDoc.id, serverMenu.restaurantId);
-      const serverAccess = serverMenu.access;
-      // A write-capable caller may be editable as soon as access is known.
-      const serverCanWrite = accessCan(serverAccess, "menus.write");
-      if (serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
-      if (docRef.current?.id !== localDoc.id) return;
-      serverBaseRef.current = serverMenu.updatedAt;
-      addServerId(localDoc.id);
-      if (!sameMenuContent(serverMenu.doc, localDoc)) {
-        // No browser baseline exists anymore: this is not "my unsynced
-        // work", it is a newer account revision — choose explicitly.
-        setMenuAccessFor(localDoc.id, serverAccess);
-        conflictRef.current = { serverUpdatedAt: serverMenu.updatedAt };
-        setConflict(conflictRef.current);
-        setConflictError(null);
-        setSaveState({
-          kind: "error",
-          message: "Changed on your other device — choose which version wins above.",
-        });
-        return;
-      }
-      if (!serverCanWrite) setMenuAccessFor(localDoc.id, serverAccess);
-      setSaveState(savedState("Saved to your account."));
+      settleServerBaseline(localDoc, serverMenu);
     } catch (error) {
       if (docRef.current?.id !== localDoc.id) return;
       if (error instanceof SyncError && error.code === "not_found") {
@@ -592,14 +608,14 @@ export function useActiveMenu(options: ActiveMenuOptions) {
           const created = await createServerMenu(importTarget, doc);
           const cached = await adoptServerDraft(created);
           await refreshLibrary();
-          await openDoc(cached, null, true, created.access);
+          await openDoc(cached, null, true, created.access, created);
           return;
         } catch (error) {
           if (error instanceof SyncError && error.code === "exists") {
             const existing = await fetchServerMenu(doc.id);
             const cached = await adoptServerDraft(existing);
             await refreshLibrary();
-            await openDoc(cached, null, true, existing.access);
+            await openDoc(cached, null, true, existing.access, existing);
             return;
           }
           throw error;
