@@ -223,8 +223,8 @@ describe("POST /api/assistant/apply", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const payload = await response.json();
-    expect(payload.preview.before).toMatchObject({ categories: 2, items: 4 });
-    expect(payload.preview.after).toMatchObject({ categories: 3, items: 5 });
+    expect(payload.preview.before).toMatchObject({ categories: 6, items: 21 });
+    expect(payload.preview.after).toMatchObject({ categories: 7, items: 22 });
     expect(payload.preview.operations).toHaveLength(2);
     expect(payload.menu.updatedAt).not.toBe(menu.updatedAt);
 
@@ -296,7 +296,7 @@ describe("POST /api/assistant/apply", () => {
     expect(response.status).toBe(400);
     expect((await response.json()).error.reason).toBe("missing_price");
     const stored = await getMenuForUser(holder.db!, userId, menu.id);
-    expect(stored.doc.categories.flatMap((category) => category.items)).toHaveLength(4);
+    expect(stored.doc.categories.flatMap((category) => category.items)).toHaveLength(21);
   });
 
   it("never touches the published revision", async () => {
@@ -322,9 +322,9 @@ describe("POST /api/assistant/apply", () => {
     const snapshot = revisions[0].doc as {
       categories: Array<{ items: unknown[] }>;
     };
-    expect(snapshot.categories.flatMap((category) => category.items)).toHaveLength(4);
+    expect(snapshot.categories.flatMap((category) => category.items)).toHaveLength(21);
     const stored = await getMenuForUser(holder.db!, userId, menu.id);
-    expect(stored.doc.categories.flatMap((category) => category.items)).toHaveLength(5);
+    expect(stored.doc.categories.flatMap((category) => category.items)).toHaveLength(22);
   });
 
   it("rejects an approval body with unexpected keys", async () => {

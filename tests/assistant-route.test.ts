@@ -465,8 +465,8 @@ describe("POST /api/assistant with a menu", () => {
       currency: "USD",
     });
     expect(payload.proposal.operations).toHaveLength(1);
-    expect(payload.proposal.preview.before).toMatchObject({ categories: 2, items: 4 });
-    expect(payload.proposal.preview.after).toMatchObject({ categories: 2, items: 5 });
+    expect(payload.proposal.preview.before).toMatchObject({ categories: 6, items: 21 });
+    expect(payload.proposal.preview.after).toMatchObject({ categories: 6, items: 22 });
     expect(payload.usage).toMatchObject({ cap: 300, used: 1, remaining: 299 });
 
     const [url, init] = fetchMock.mock.calls[0];

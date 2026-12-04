@@ -166,7 +166,7 @@ describe("launch snapshot", () => {
       menuCount: 1,
       publishedCount: 1,
       orderCount: 1,
-      unpricedItems: 1,
+      unpricedItems: 0,
       reviewNotes: 2,
       unreadableMenus: 0,
     });

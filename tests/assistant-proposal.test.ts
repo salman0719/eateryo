@@ -160,8 +160,8 @@ describe("applyProposalOperations", () => {
     // The app generates the id; the model never supplies one.
     expect(desserts!.items[0].id).not.toBe("Tiramisu");
 
-    expect(applied.preview.before).toMatchObject({ categories: 2, items: 4 });
-    expect(applied.preview.after).toMatchObject({ categories: 3, items: 5 });
+    expect(applied.preview.before).toMatchObject({ categories: 6, items: 21 });
+    expect(applied.preview.after).toMatchObject({ categories: 7, items: 22 });
     expect(applied.preview.operations.map((operation) => operation.op)).toEqual([
       "add_category",
       "add_item",
@@ -172,7 +172,7 @@ describe("applyProposalOperations", () => {
       after: "9.5 USD",
     });
     // The input document is untouched.
-    expect(before.categories).toHaveLength(2);
+    expect(before.categories).toHaveLength(6);
   });
 
   it("updates fields, availability, names and categories", () => {

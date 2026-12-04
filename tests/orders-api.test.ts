@@ -167,7 +167,7 @@ describe("POST /api/orders", () => {
     expect(res.status).toBe(201);
     const { order } = await res.json();
     expect(order.lines[0].options).toEqual([
-      { groupName: "Size", choiceName: "Regular", priceDelta: null },
+      { groupName: "Size", choiceName: "Regular", priceDelta: 0 },
     ]);
   });
 

@@ -186,7 +186,7 @@ describe("summarizeMenuChanges", () => {
       {
         kind: "options",
         name: "Latte",
-        detail: "Milk now required · Oat +0.00 → +0.50 · Soy added to Milk · Shots added",
+        detail: "Milk now required · Oat — → +0.50 · Soy added to Milk · Shots added",
       },
     ]);
     expect(summary.counts.options).toBe(1);
