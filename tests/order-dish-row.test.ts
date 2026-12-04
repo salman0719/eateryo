@@ -16,6 +16,8 @@ function section(category: MenuCategory): string {
       variantChoice: {},
       onVariantChange: noop,
       onAdd: noop,
+      // These suites pin carousel behaviour; the shipped default is grid.
+      layout: "carousel",
     })
   );
 }

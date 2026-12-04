@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * Diner page look (theme V1 extended): a preset id plus category
  * navigation and dish layout, stored on the restaurant, or null for the
- * shipped look (Eucalyptus + pill rail + dish carousel). Presets and enum
+ * shipped look (Eucalyptus + pill rail + photo grid). Presets and enum
  * ids only — no free colour strings, so a saved value can never inject
  * arbitrary CSS. Older rows holding just `{ preset }` still parse: the
  * new keys are optional and default at read time.
@@ -65,7 +65,7 @@ export function dinerCategoryNavOf(theme: DinerTheme): DinerCategoryNav {
   return theme?.categoryNav ?? "pills";
 }
 
-/** Null or a pre-extension row renders as the shipped dish carousel. */
+/** Null or a pre-extension row renders as the shipped photo grid. */
 export function dinerDishLayoutOf(theme: DinerTheme): DinerDishLayout {
-  return theme?.dishLayout ?? "carousel";
+  return theme?.dishLayout ?? "grid";
 }
