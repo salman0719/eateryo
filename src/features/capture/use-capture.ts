@@ -22,7 +22,7 @@ import {
 } from "@/features/menu/menu-utils";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import type { MenuDocument } from "@/features/menu/schema";
-import { saveImage, saveMenu, StorageError } from "@/features/menu/storage";
+import { saveImage, StorageError } from "@/features/menu/storage";
 import {
   readImageById,
   readMenuById,
@@ -35,6 +35,7 @@ import {
   createServerMenu,
   fetchServerMenu,
   SyncError,
+  updateServerMenu,
   type ServerMenu,
 } from "@/features/menus/sync";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
@@ -52,12 +53,13 @@ type Phase = "upload" | "ready" | "extracting" | "done";
  * The two things capture needs from the screens around it, as doors rather
  * than shared state: the confirm dialog it asks before discarding an
  * extraction, and the menu lifecycle that files a new menu (server target,
- * local cache of a server row, pruning the signed-out drafts it supersedes).
+ * adopting a server row's answers, pruning the signed-out drafts it
+ * supersedes).
  */
 export type CaptureOptions = {
   confirmDiscard(message?: string): Promise<boolean>;
   ensureServerTarget(menuTitle: string): Promise<string | null>;
-  cacheServerDraft(server: ServerMenu): Promise<MenuDocument>;
+  adoptServerDraft(server: ServerMenu): Promise<MenuDocument>;
   pruneSignedOutOthers(keepId: string): Promise<void>;
   /** Bring the result screen into view (the screen owns the scrolling). */
   revealResult(): void;
@@ -103,6 +105,12 @@ export function useCapture(options: CaptureOptions) {
   const draftDocRef = useRef<MenuDocument | null>(null);
   /** Guards autosave state against a newer extraction or a reset. */
   const draftTokenRef = useRef(0);
+  /**
+   * The account revision the result was last synced at (signed in only).
+   * Confirmations push against it, so reviewed work lands on the account
+   * immediately instead of waiting for the editor to open.
+   */
+  const serverRevRef = useRef<string | null>(null);
   const [demoDoc, setDemoDoc] = useState<MenuDocument | null>(null);
   const [source, setSource] = useState<"ai" | "demo">("ai");
   const [extractError, setExtractError] = useState<ExtractClientError | null>(null);
@@ -122,6 +130,7 @@ export function useCapture(options: CaptureOptions) {
     // Any change of pages invalidates the draft tied to the old selection.
     draftTokenRef.current += 1;
     draftDocRef.current = null;
+    serverRevRef.current = null;
     setDraftSave("idle");
     pages.forEach((page) => URL.revokeObjectURL(page.previewUrl));
     const next = nextFiles.map((file) => ({ file, previewUrl: URL.createObjectURL(file) }));
@@ -357,8 +366,9 @@ export function useCapture(options: CaptureOptions) {
           }
         }
         if (token !== draftTokenRef.current) return;
-        const cached = await options.cacheServerDraft(server);
+        const cached = await options.adoptServerDraft(server);
         draftDocRef.current = cached;
+        serverRevRef.current = server.updatedAt;
         setDraftSave("saved");
         await refreshLibrary();
         return;
@@ -404,7 +414,38 @@ export function useCapture(options: CaptureOptions) {
     draftDocRef.current = next;
   }
 
-  /** Persist a confirmation to IndexedDB (demo stays in memory until saved). */
+  /**
+   * The account revision to push the next confirmation against. Usually the
+   * autosave's revision; when the result predates it (a signed-out draft
+   * confirmed after signing in) the server is read first, and a row that
+   * was never filed is created in the acting café.
+   */
+  async function confirmationBaseRev(next: MenuDocument): Promise<string> {
+    const known = serverRevRef.current;
+    if (known) return known;
+    try {
+      return (await fetchServerMenu(next.id)).updatedAt;
+    } catch (error) {
+      if (!(error instanceof SyncError) || error.code !== "not_found") throw error;
+    }
+    const targetId = await options.ensureServerTarget(next.title);
+    if (!targetId) {
+      throw new SyncError(
+        "unavailable",
+        "Couldn't reach your account. Check your connection and try again."
+      );
+    }
+    try {
+      return (await createServerMenu(targetId, next)).updatedAt;
+    } catch (error) {
+      if (error instanceof SyncError && error.code === "exists") {
+        return (await fetchServerMenu(next.id)).updatedAt;
+      }
+      throw error;
+    }
+  }
+
+  /** Persist a confirmation: the slot signed out, the account signed in. */
   async function persistResultDoc(next: MenuDocument) {
     if (storageDownRef.current || source === "demo") return;
     // Invalidate an in-flight autosave so its stale completion cannot
@@ -412,15 +453,24 @@ export function useCapture(options: CaptureOptions) {
     draftTokenRef.current += 1;
     setDraftSave("saving");
     try {
-      // Signed out the confirmation overwrites the slot; signed in it
-      // stays the local cache row the account push reconciles with.
-      const saved = signedInRef.current ? await saveMenu(next) : await saveLocalDraft(next);
-      draftDocRef.current = saved;
-      // Same rule as the autosave: a confirmation made while signed in
-      // marks the row, so sign-out hides it. Never downgrades a stamp.
-      const confirmActor = signedInRef.current ? accountKeyRef.current : null;
-      if (confirmActor) await stampDraftOrigin(saved.id, confirmActor, "");
-      setResultDoc(saved);
+      if (!signedInRef.current) {
+        // Signed out the confirmation overwrites the slot.
+        const saved = await saveLocalDraft(next);
+        draftDocRef.current = saved;
+        setResultDoc(saved);
+        setDraftSave("saved");
+        await refreshLibrary();
+        return;
+      }
+      // Signed in the confirmation pushes straight to the account, so
+      // reviewed work survives a closed tab without an editor open. The
+      // stamp still marks the row for this account (retired with origins).
+      const pushed = await updateServerMenu(next.id, next, await confirmationBaseRev(next));
+      serverRevRef.current = pushed.updatedAt;
+      draftDocRef.current = pushed.doc;
+      const confirmActor = accountKeyRef.current;
+      if (confirmActor) await stampDraftOrigin(pushed.id, confirmActor, "");
+      setResultDoc(pushed.doc);
       setDraftSave("saved");
       await refreshLibrary();
     } catch {

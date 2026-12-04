@@ -4,18 +4,13 @@ import { useEffect, useRef } from "react";
 
 import { createMenuDocument, defaultNewMenuTitle } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
-import { clearLocalDraft } from "@/features/menu/local-draft";
 import {
-  deleteMenu as deleteStoredMenu,
-  renameMenu as renameStoredMenu,
-  StorageError,
-} from "@/features/menu/storage";
-import {
-  clearDraftOrigin,
-  menuContentHash,
-  refreshDraftSync,
-  stampDraftOrigin,
-} from "@/features/menus/draft-origins";
+  clearLocalDraft,
+  getLocalDraft,
+  readMenuById,
+  saveLocalDraft,
+} from "@/features/menu/local-draft";
+import { clearDraftOrigin, stampDraftOrigin } from "@/features/menus/draft-origins";
 import { useLibrary } from "@/features/menus/library-context";
 import { rememberPendingNewMenu } from "@/features/menus/routed-doc";
 import {
@@ -122,81 +117,55 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
   }
 
   async function renameMenu(id: string, title: string) {
+    if (!title.trim()) {
+      reportLibraryError("Menu title must not be empty.");
+      return;
+    }
     const access = menuAccessRef.current.get(id);
     if (signedInRef.current && access !== "local" && !accessCan(access, "menus.write")) {
       reportLibraryError("Only someone with menu access can rename this menu.");
       return;
     }
     try {
-      const renamed = await renameStoredMenu(id, title);
-      const renameActor = signedInRef.current ? accountKeyRef.current : null;
-      if (renameActor && accessCan(menuAccessRef.current.get(id), "menus.write")) {
-        // Keep the existing baseline when this menu is not open: the
-        // editor's baseline belongs to another document.
-        await stampDraftOrigin(id, renameActor, options.openBaseline(id));
-      }
-      if (signedInRef.current && serverIdsRef.current.has(id)) {
-        await pushRenameToAccount(renamed);
+      let renamed: MenuDocument;
+      if (signedInRef.current) {
+        // Server-first: the rename lands on the account revision directly —
+        // the base is fetched first because a library rename can target a
+        // menu the editor doesn't have open. A conflict is reported, never
+        // overwritten; it resolves on the next editor open.
+        const serverMenu = await fetchServerMenu(id);
+        const pushed = await updateServerMenu(
+          id,
+          { ...serverMenu.doc, title },
+          serverMenu.updatedAt
+        );
+        renamed = pushed.doc;
+        const renameActor = accountKeyRef.current;
+        if (renameActor && accessCan(menuAccessRef.current.get(id), "menus.write")) {
+          await stampDraftOrigin(id, renameActor, pushed.updatedAt);
+        }
+        options.onServerRevision(id, pushed.updatedAt);
+      } else {
+        // Signed out the library is the slot: rename it in place.
+        const current = await readMenuById(id);
+        renamed = await saveLocalDraft({ ...current, title });
       }
       await refreshLibrary();
       options.onMenuRenamed(renamed);
     } catch (error) {
-      reportLibraryError(
-        error instanceof StorageError ? error.message : "Could not rename that menu."
-      );
-    }
-  }
-
-  /**
-   * Push a library rename to the account. The base revision is fetched
-   * first — a library rename can target a menu the editor doesn't have
-   * open, so there is no `serverBaseRef` to lean on. A conflict is
-   * reported, never overwritten; it resolves on the next editor open,
-   * which adopts the account revision. The local rename always stands.
-   */
-  async function pushRenameToAccount(renamed: MenuDocument) {
-    try {
-      const serverMenu = await fetchServerMenu(renamed.id);
-      try {
-        const pushed = await updateServerMenu(renamed.id, renamed, serverMenu.updatedAt);
-        options.onServerRevision(renamed.id, pushed.updatedAt);
-        const renameSyncActor = accountKeyRef.current;
-        if (renameSyncActor)
-          await refreshDraftSync(
-            renamed.id,
-            renameSyncActor,
-            pushed.updatedAt,
-            menuContentHash(renamed)
-          );
-      } catch (error) {
-        if (error instanceof SyncError && error.code === "not_found") {
-          removeServerId(renamed.id); // Gone on the server; nothing to push.
-        } else if (error instanceof SyncError && error.code === "conflict") {
-          reportLibraryError(
-            "Renamed in this browser — it changed on your other device. Open the menu to reconcile."
-          );
-        } else if (error instanceof SyncError && error.code === "forbidden") {
-          reportLibraryError(
-            "Renamed in this browser — only the restaurant owner can rename it on your account."
-          );
-        } else if (error instanceof SyncError && error.code === "unauthorized") {
-          reportLibraryError(
-            "Renamed in this browser — sign in again to rename it on your account."
-          );
-        } else {
-          reportLibraryError(
-            "Renamed in this browser — the change could not be saved to your account. Try again when online."
-          );
-        }
+      if (error instanceof SyncError && error.code === "conflict") {
+        reportLibraryError("It changed on your other device — open the menu to reconcile.");
+      } else if (error instanceof SyncError && error.code === "not_found") {
+        removeServerId(id);
+        reportLibraryError("That menu is no longer on your account.");
+      } else if (error instanceof SyncError && error.code === "forbidden") {
+        reportLibraryError("Only the restaurant owner can rename it on your account.");
+      } else if (error instanceof SyncError && error.code === "unauthorized") {
+        reportLibraryError("Sign in again to rename it on your account.");
+      } else {
+        reportLibraryError(error instanceof Error ? error.message : "Could not rename that menu.");
       }
-    } catch (error) {
-      if (error instanceof SyncError && error.code === "not_found") {
-        removeServerId(renamed.id);
-        return;
-      }
-      reportLibraryError(
-        "Renamed in this browser — your account could not be reached. Try again when online."
-      );
+      await refreshLibrary().catch(() => undefined);
     }
   }
 
@@ -208,8 +177,8 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
     }
     try {
       // Remove it from the account first when it is there, so a failure is
-      // reported before the browser copy is gone. The browser delete always
-      // proceeds — it is the user's data and their explicit intent.
+      // reported before anything else goes. The delete always proceeds —
+      // it is the user's data and their explicit intent.
       let accountNote: string | null = null;
       if (signedInRef.current && serverIdsRef.current.has(id)) {
         try {
@@ -220,17 +189,20 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
             removeServerId(id); // Already gone on the server.
           } else if (error instanceof SyncError && error.code === "forbidden") {
             accountNote =
-              "Deleted from this browser — only the restaurant owner can remove it from your account.";
+              "Only the restaurant owner can remove it from your account — it stays there.";
           } else if (error instanceof SyncError && error.code === "unauthorized") {
-            accountNote =
-              "Deleted from this browser — sign in again to remove it from your account.";
+            accountNote = "Sign in again to remove it from your account — it stays there.";
           } else {
             accountNote =
-              "Deleted from this browser — it could not be removed from your account. Try again when online.";
+              "It could not be removed from your account. Try again when online — it stays there.";
           }
         }
       }
-      await deleteStoredMenu(id);
+      if (!signedInRef.current) {
+        // Signed out the library is the slot: only it can be deleted.
+        const slot = await getLocalDraft().catch(() => null);
+        if (slot && slot.id === id) await clearLocalDraft();
+      }
       await clearDraftOrigin(id);
       removeServerId(id);
       options.forgetOpenDoc(id);
@@ -238,9 +210,7 @@ export function useMenuLifecycle(options: MenuLifecycleOptions) {
       if (accountNote) reportLibraryError(accountNote);
       navigate({ screen: "library" }, { flushCurrent: false });
     } catch (error) {
-      reportLibraryError(
-        error instanceof StorageError ? error.message : "Could not delete that menu."
-      );
+      reportLibraryError(error instanceof Error ? error.message : "Could not delete that menu.");
     }
   }
 

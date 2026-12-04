@@ -28,13 +28,7 @@ import {
   saveLocalDraft,
   saveLocalDraftImage,
 } from "@/features/menu/local-draft";
-import {
-  cacheMenu,
-  listMenus,
-  saveImage,
-  StorageError,
-  type MenuSummary,
-} from "@/features/menu/storage";
+import { listMenus, saveImage, StorageError, type MenuSummary } from "@/features/menu/storage";
 import {
   createServerMenu,
   fetchServerMenu,
@@ -225,7 +219,7 @@ export function AppShell() {
     changeDoc: handleDocChange,
     flushSave,
     ensureServerTarget,
-    cacheServerDraft,
+    adoptServerDraft,
     pruneSignedOutOthers,
     healStampedDrafts,
     handleLoadServerVersion,
@@ -312,7 +306,7 @@ export function AppShell() {
   } = useCapture({
     confirmDiscard,
     ensureServerTarget,
-    cacheServerDraft,
+    adoptServerDraft,
     pruneSignedOutOthers,
     // The review stop scrolls itself to the top of the page when it opens.
     revealResult: () => setCaptureView("review"),
@@ -554,12 +548,6 @@ export function AppShell() {
       // A failure throws to the result screen's error path with the data
       // intact, so the next press retries instead of forking a local copy.
       if (signedInRef.current) {
-        if (storageDownRef.current) {
-          throw new StorageError(
-            "unavailable",
-            "Browser storage is unavailable, so the menu can't be cached. Try again."
-          );
-        }
         const alreadyOnServer = serverIdsRef.current.has(doc.id);
         if (alreadyOnServer) {
           const access = menuAccessRef.current.get(doc.id);
@@ -591,7 +579,7 @@ export function AppShell() {
             // Image is optional; the menu matters.
           }
         }
-        const cached = await cacheServerDraft(server);
+        const cached = await adoptServerDraft(server);
         await refreshLibrary();
         await openDoc(cached, firstPage ? firstPage.file : null, updateRoute, server.access);
         return cached;
@@ -612,12 +600,6 @@ export function AppShell() {
     }
     const doc = demoDoc ?? createSampleMenuDocument();
     if (signedInRef.current) {
-      if (storageDownRef.current) {
-        throw new StorageError(
-          "unavailable",
-          "Browser storage is unavailable, so the menu can't be cached. Try again."
-        );
-      }
       const demoTarget = await ensureServerTarget(doc.title);
       if (!demoTarget) {
         throw new StorageError(
@@ -635,7 +617,7 @@ export function AppShell() {
           throw serverError;
         }
       }
-      const cached = await cacheServerDraft(demoServer);
+      const cached = await adoptServerDraft(demoServer);
       await refreshLibrary();
       await openDoc(cached, null, updateRoute, demoServer.access);
       return cached;
@@ -1082,12 +1064,13 @@ export function AppShell() {
             imageBlob = null;
           }
         } catch (localError) {
+          // No local row: signed in, the account is the only other place
+          // a menu can come from — nothing is cached on the way in.
           if (!signedIn) throw localError;
           const serverMenu = await fetchServerMenu(menuId);
           rememberMenuCafe(serverMenu.id, serverMenu.restaurantId);
           doc = serverMenu.doc;
           accessHint = serverMenu.access;
-          await cacheMenu(doc).catch(() => undefined);
           await refreshLibrary();
         }
         if (!cancelled) await openDocEvent(doc, imageBlob, false, accessHint);

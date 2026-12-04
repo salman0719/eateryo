@@ -13,7 +13,7 @@ import {
 } from "@/features/menu/import-export";
 import { suggestRestaurantName } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
-import { cacheMenu, deleteMenu, listMenus, saveMenu, StorageError } from "@/features/menu/storage";
+import { deleteMenu, listMenus, StorageError } from "@/features/menu/storage";
 import {
   decideHeal,
   getDraftOrigin,
@@ -248,17 +248,18 @@ export function useActiveMenu(options: ActiveMenuOptions) {
   }
 
   /**
-   * File a fresh server menu as the local cache: same id, server clock,
-   * stamped to this account so sign-out hides it like any account copy.
+   * File a fresh server menu: same id, server clock — the account is the
+   * store of record, so no browser copy is kept. Still stamped to this
+   * account so sign-out hides it like any account copy.
    */
-  async function cacheServerDraft(server: ServerMenu): Promise<MenuDocument> {
-    const cached = storageDownRef.current ? server.doc : await cacheMenu(server.doc);
+  async function adoptServerDraft(server: ServerMenu): Promise<MenuDocument> {
+    const doc = server.doc;
     const actor = accountKeyRef.current;
-    if (actor) await refreshDraftSync(cached.id, actor, server.updatedAt, menuContentHash(cached));
-    addServerId(cached.id);
-    setMenuAccessFor(cached.id, server.access);
-    rememberMenuCafe(cached.id, server.restaurantId);
-    return cached;
+    if (actor) await refreshDraftSync(doc.id, actor, server.updatedAt, menuContentHash(doc));
+    addServerId(doc.id);
+    setMenuAccessFor(doc.id, server.access);
+    rememberMenuCafe(doc.id, server.restaurantId);
+    return doc;
   }
 
   // --- Autosave -----------------------------------------------------------
@@ -286,7 +287,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       }
       try {
         const created = await createServerMenu(pendingTarget, doc);
-        const cached = await cacheServerDraft(created);
+        const cached = await adoptServerDraft(created);
         forgetPendingNewMenu(cached.id);
         lastSavedRef.current = JSON.stringify(cached);
         docRef.current = cached;
@@ -299,7 +300,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
         if (error instanceof SyncError && error.code === "exists") {
           try {
             const existing = await fetchServerMenu(doc.id);
-            const cached = await cacheServerDraft(existing);
+            const cached = await adoptServerDraft(existing);
             forgetPendingNewMenu(cached.id);
             lastSavedRef.current = JSON.stringify(cached);
             docRef.current = cached;
@@ -322,8 +323,9 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     try {
       // Signed out the slot is the only draft: overwriting it can never
       // fork a second row, so there is nothing to prune. Signed in the
-      // browser copy stays the cache the account push reconciles with.
-      const saved = signedInRef.current ? await saveMenu(doc) : await saveLocalDraft(doc);
+      // account is the store of record — no browser copy is kept, the
+      // push below reconciles the in-memory document directly.
+      const saved = signedInRef.current ? doc : await saveLocalDraft(doc);
       lastSavedRef.current = JSON.stringify(saved);
       // Record whose work this is while the session is live. The stamp
       // keeps the last agreed revision when there is no new baseline, so a
@@ -332,7 +334,9 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       if (actor && accessCan(menuAccessRef.current.get(saved.id), "menus.write")) {
         await stampDraftOrigin(saved.id, actor, serverBaseRef.current ?? "");
       }
-      await refreshLibrary();
+      // The library reads the account while signed in: only a new row
+      // (created above) changes it, and that branch already refreshed.
+      if (!signedInRef.current) await refreshLibrary();
       if (!(await pushToAccount(saved))) {
         setSaveState(
           conflictRef.current
@@ -599,10 +603,8 @@ export function useActiveMenu(options: ActiveMenuOptions) {
         return;
       }
       if (!equal) {
-        let next: MenuDocument = serverMenu.doc;
-        if (!storageDownRef.current) {
-          next = await saveMenu(serverMenu.doc).catch(() => serverMenu.doc);
-        }
+        // Server-only: the agreed revision replaces the document outright.
+        const next: MenuDocument = serverMenu.doc;
         if (docRef.current?.id !== localDoc.id) return;
         docRef.current = next;
         lastSavedRef.current = JSON.stringify(next);
@@ -667,10 +669,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     try {
       const serverMenu = await fetchServerMenu(doc.id);
       setMenuAccessFor(doc.id, serverMenu.access);
-      let next: MenuDocument = serverMenu.doc;
-      if (!storageDownRef.current) {
-        next = await saveMenu(serverMenu.doc).catch(() => serverMenu.doc);
-      }
+      const next: MenuDocument = serverMenu.doc;
       if (docRef.current?.id !== doc.id) return;
       docRef.current = next;
       lastSavedRef.current = JSON.stringify(next);
@@ -761,10 +760,8 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       // account. Staff-only sign-ins have no writable café, so the import
       // is refused instead of stacking a browser-only draft.
       if (signedInRef.current) {
-        if (storageDownRef.current) {
-          setImportError("Browser storage is unavailable, so the menu can't be cached. Try again.");
-          return;
-        }
+        // No browser copy is kept: the import files straight onto the
+        // account. Storage being down changes nothing about that.
         const importTarget = await ensureServerTarget(doc.title);
         if (!importTarget) {
           setImportError(
@@ -776,14 +773,14 @@ export function useActiveMenu(options: ActiveMenuOptions) {
         }
         try {
           const created = await createServerMenu(importTarget, doc);
-          const cached = await cacheServerDraft(created);
+          const cached = await adoptServerDraft(created);
           await refreshLibrary();
           await openDoc(cached, null, true, created.access);
           return;
         } catch (error) {
           if (error instanceof SyncError && error.code === "exists") {
             const existing = await fetchServerMenu(doc.id);
-            const cached = await cacheServerDraft(existing);
+            const cached = await adoptServerDraft(existing);
             await refreshLibrary();
             await openDoc(cached, null, true, existing.access);
             return;
@@ -873,9 +870,14 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     }
     // A menu with no changes was never created: persisting it here would mint
     // exactly the phantom the transient flow avoids. Signed out the slot is
-    // overwritten, never appended to; signed in the browser cache is kept.
-    if (!storageDownRef.current && JSON.stringify(doc) !== lastSavedRef.current) {
-      void (signedInRef.current ? saveMenu(doc) : saveLocalDraft(doc)).catch(() => undefined);
+    // overwritten, never appended to; signed in the account already holds
+    // every pushed save, and an explicit sign-out drops what it holds.
+    if (
+      !signedInRef.current &&
+      !storageDownRef.current &&
+      JSON.stringify(doc) !== lastSavedRef.current
+    ) {
+      void saveLocalDraft(doc).catch(() => undefined);
     }
   }
 
@@ -915,7 +917,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     changeDoc: handleDocChange,
     flushSave,
     ensureServerTarget,
-    cacheServerDraft,
+    adoptServerDraft,
     pruneSignedOutOthers,
     healStampedDrafts,
     handleLoadServerVersion,
