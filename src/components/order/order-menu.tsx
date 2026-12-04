@@ -145,13 +145,14 @@ export function OrderShell({
  * overlapping logo tile, the restaurant name, and one sub-line (the menu
  * title on a single-menu page, the table summary on the landing page).
  *
- * Without brand assets the band is a gradient drawn from the `accent` role
- * tokens via `var(--color-accent-*)`, and the tile is the name's initial: a
- * theme change repaints it with no code change. A cover photo replaces the
- * band's background only, a logo replaces the tile only. The name always
- * sits below the band — never on it — so any photo stays legible without a
- * scrim. The table sits top-right of the band as a filled pill; `OrderShell`
- * already carries it in non-bare mode.
+ * Without brand assets the band is a neutral dot field (`line` dots on
+ * `surface` paper, one sparse `accent` dot), and the tile is the name's
+ * initial on an accent tint: a theme change repaints both with no code
+ * change. A cover photo replaces the band's background only, a logo
+ * replaces the tile only. The name always sits below the band — never on
+ * it — so any photo stays legible without a scrim. The table sits
+ * top-right of the band as a filled pill; `OrderShell` already carries it
+ * in non-bare mode.
  */
 export function DinerCoverHeader({
   restaurantName,
@@ -189,9 +190,9 @@ export function DinerCoverHeader({
   bleed?: boolean;
 }) {
   const initial = restaurantName.trim().charAt(0).toUpperCase() || "?";
-  // A failed photo falls back to the gradient band / initial tile — never a
-  // broken icon. The band loads the display copy (up to ~896px wide at 2x);
-  // the 56px tile takes the thumb when one was uploaded.
+  // A failed photo falls back to the dot-field band / tinted initial tile —
+  // never a broken icon. The band loads the display copy (up to ~896px wide
+  // at 2x); the 56px tile takes the thumb when one was uploaded.
   const [coverFailed, setCoverFailed] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
   const coverCopy = !coverFailed && cover ? cover : null;
@@ -211,8 +212,12 @@ export function DinerCoverHeader({
           coverCopy
             ? undefined
             : {
+                // Dot field on paper: neutral `line` dots with one sparse
+                // `accent` dot, so every diner preset repaints the band
+                // without a brand-color wash.
                 backgroundImage:
-                  "linear-gradient(120deg, var(--color-accent-800), var(--color-accent-600) 55%, var(--color-accent-800))",
+                  "radial-gradient(circle, color-mix(in srgb, var(--color-accent-700) 65%, transparent) 1.2px, transparent 1.7px), radial-gradient(circle, color-mix(in srgb, var(--color-line-300) 55%, transparent) 1px, transparent 1.4px), linear-gradient(var(--color-surface-50), var(--color-surface-base))",
+                backgroundSize: "36px 36px, 12px 12px, cover",
               }
         }
       >
