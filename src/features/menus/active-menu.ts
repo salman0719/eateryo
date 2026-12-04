@@ -20,6 +20,7 @@ import { forgetPendingNewMenu, isPendingNewMenu } from "@/features/menus/routed-
 import {
   createServerMenu,
   fetchServerMenu,
+  menuContentHash,
   SyncError,
   updateServerMenu,
   type ServerMenu,
@@ -56,7 +57,7 @@ function savedState(detail: string): SaveState {
 
 /** Content equality ignoring the save stamp (same rule the sync uses). */
 function sameMenuContent(a: MenuDocument, b: MenuDocument): boolean {
-  return JSON.stringify({ ...a, updatedAt: "" }) === JSON.stringify({ ...b, updatedAt: "" });
+  return menuContentHash(a) === menuContentHash(b);
 }
 
 export function useActiveMenu(options: ActiveMenuOptions) {
