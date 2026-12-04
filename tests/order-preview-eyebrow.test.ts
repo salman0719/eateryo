@@ -29,9 +29,9 @@ describe("OrderPagePreview cover", () => {
 });
 
 /**
- * Brand assets on the preview cover: a logo replaces the initial tile and a
- * cover photo replaces the gradient band — the same header a table card
- * opens, so the owner judges the page by this preview.
+ * Brand assets on the preview cover: a logo replaces the tinted initial
+ * tile and a cover photo replaces the dot-field band — the same header a
+ * table card opens, so the owner judges the page by this preview.
  */
 describe("OrderPagePreview brand assets", () => {
   const LOGO = {
@@ -71,10 +71,10 @@ describe("OrderPagePreview brand assets", () => {
     expect(html).toContain("https://cdn.example/brand-cover-display.webp");
   });
 
-  it("falls back to the initial tile and gradient band without assets", () => {
+  it("falls back to the tinted initial tile and dot-field band without assets", () => {
     const html = renderBrand(null, null);
     expect(html).not.toContain("cdn.example/brand-");
-    expect(html).toContain("linear-gradient");
+    expect(html).toContain("radial-gradient");
   });
 });
 

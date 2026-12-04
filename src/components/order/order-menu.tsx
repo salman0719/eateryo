@@ -258,7 +258,14 @@ export function DinerCoverHeader({
         ) : (
           <span
             aria-hidden="true"
-            className="relative z-10 -mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-surface-base bg-surface-900 text-xl font-bold text-white ring-2 ring-accent-700/25"
+            // Accent-tinted initial tile: a wash of `accent` on `surface`,
+            // `accent` letters — light in every preset, never a dark fill.
+            style={{
+              backgroundColor:
+                "color-mix(in srgb, var(--color-accent-700) 14%, var(--color-surface-base))",
+              color: "var(--color-accent-800)",
+            }}
+            className="relative z-10 -mt-7 flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-surface-base text-xl font-bold ring-2 ring-accent-700/25"
           >
             {initial}
           </span>
