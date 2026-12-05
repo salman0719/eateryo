@@ -105,7 +105,7 @@ describe("menuToCsv", () => {
     expect(menuToCsv(doc)).toBe(
       "category,name,description,price,currency,available,dietary_labels\r\n" +
         '"Mains, ""Specials""","Ham, ""Deluxe""","Line one\nLine two",12.5,$,false,vegan; gluten-free\r\n' +
-        '"Mains, ""Specials""",Mystery,,,USD,,\r\n'
+        '"Mains, ""Specials""",Mystery,,,AUD,,\r\n'
     );
   });
 });

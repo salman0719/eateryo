@@ -24,7 +24,7 @@ const DEMO_CAFE_NAME = "Sunny Side Café";
 export function createSampleMenuDocument(): MenuDocument {
   let doc = createMenuDocument({
     title: resolveFirstMenuTitle(DEMO_CAFE_NAME),
-    currency: "USD",
+    currency: "AUD",
   });
 
   doc = addCategory(doc, { name: "Espresso & Coffee" });
@@ -271,8 +271,18 @@ export function createSampleMenuDocument(): MenuDocument {
     dietaryLabels: ["V"],
   });
 
-  return {
+  // Dishes inherit the menu currency: per-dish overrides stay null so the
+  // inspector shows "Same as menu" (AUD here) instead of a repeated code.
+  const inherited: typeof doc = {
     ...doc,
+    categories: doc.categories.map((category) => ({
+      ...category,
+      items: category.items.map((item) => ({ ...item, currency: null })),
+    })),
+  };
+
+  return {
+    ...inherited,
     source: { provider: DEMO_PROVIDER, originalTitle: DEMO_CAFE_NAME },
   };
 }
