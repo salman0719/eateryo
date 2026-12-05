@@ -1050,6 +1050,30 @@ export function AppShell() {
     reportLibraryError,
   ]);
 
+  /**
+   * A finished capture publish stays on its success screen until the owner
+   * leaves: navigating away drops the finished wizard, so coming back to
+   * Capture starts fresh instead of resurrecting the old success. A publish
+   * form whose review is still intact is left alone — leaving mid-form keeps
+   * the draft. Skip already clears through `handleClearCapture`, so this is
+   * a no-op for it.
+   */
+  useEffect(() => {
+    if (
+      route.screen !== "capture" &&
+      publishDraft !== null &&
+      result === null &&
+      pages.length === 0
+    ) {
+      // Deferred like the sign-out cleanup below: an effect must not set
+      // state synchronously while rendering the frame that decided it.
+      void Promise.resolve().then(() => {
+        setPublishDraft(null);
+        setCaptureView("capture");
+      });
+    }
+  }, [route.screen, publishDraft, result, pages.length]);
+
   useEffect(() => {
     const wasSignedIn = wasSignedInRef.current;
     wasSignedInRef.current = signedIn;
