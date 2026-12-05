@@ -19,7 +19,7 @@ import {
 import { addModifierTemplate } from "@/features/menu/modifier-templates";
 import type { MenuDocument, MenuItem, MenuItemImage } from "@/features/menu/schema";
 
-import { CommitInput, CommitNumber } from "./fields";
+import { CommitInput, CommitNumber, CurrencySelect } from "./fields";
 import { ItemImagePanel } from "./item-image-panel";
 import { LabelPicker } from "./label-picker";
 import { OptionGroupForm } from "./option-group-form";
@@ -214,12 +214,11 @@ export function ItemInspector({
                 patch(!hasAnyPrice(item) && price !== null ? { price, reviewNotes: [] } : { price })
               }
             />
-            <CommitInput
+            <CurrencySelect
               label="Currency"
-              value={item.currency ?? ""}
-              validate={() => null}
-              placeholder="e.g. $"
-              onCommit={(currency) => patch({ currency: currency.trim() ? currency.trim() : null })}
+              value={item.currency}
+              emptyLabel="Same as menu"
+              onCommit={(currency) => patch({ currency })}
             />
           </div>
         </div>
