@@ -71,6 +71,53 @@ function WizardSkeleton() {
   );
 }
 
+/**
+ * The publish form's actions: the primary submit plus an optional quiet exit.
+ * Split out so the matrix — skip shown only when offered — is pinned without
+ * mounting the wizard's reads.
+ */
+export function PublishActions({
+  busy,
+  canSubmit,
+  onPublish,
+  onSkip,
+}: {
+  busy: boolean;
+  canSubmit: boolean;
+  onPublish: () => void;
+  /** When offered the form also lets a signed-in owner walk away unpublished. */
+  onSkip?: () => void;
+}) {
+  return (
+    <div>
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <button
+          type="button"
+          onClick={onPublish}
+          disabled={!canSubmit}
+          className="w-full rounded-full bg-accent-700 px-6 py-3 text-base font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 sm:w-auto"
+        >
+          {busy ? "Publishing…" : "Publish my menu"}
+        </button>
+        {onSkip && (
+          <button
+            type="button"
+            onClick={onSkip}
+            disabled={busy}
+            className="w-full rounded-full border border-line-300 bg-surface-base px-6 py-3 text-base font-medium text-ink-700 transition-colors hover:border-accent-700 hover:text-accent-900 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 sm:w-auto"
+          >
+            Skip for now
+          </button>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-ink-500">
+        Free while the promotion lasts. The draft is saved before anything is sent.
+        {onSkip ? " Skipping keeps the draft — publish it later from the editor." : null}
+      </p>
+    </div>
+  );
+}
+
 interface PublishWizardProps {
   doc: MenuDocument;
   signedIn: boolean;
@@ -86,6 +133,11 @@ interface PublishWizardProps {
   onBack: () => void;
   onOpenTables: () => void;
   onOpenEditor: () => void;
+  /**
+   * Signed-in escape hatch: the draft is already saved, so the owner may
+   * walk away and publish later. Absent where no onwards screen exists.
+   */
+  onSkip?: () => void;
   /** False inside capture, where the rail above is already the journey. */
   showJourney?: boolean;
   /** Where back goes depends on the host screen, so it is named there. */
@@ -125,6 +177,7 @@ export function PublishWizard({
   onBack,
   onOpenTables,
   onOpenEditor,
+  onSkip,
   showJourney = true,
   backLabel = "← Back to editing",
 }: PublishWizardProps) {
@@ -252,13 +305,19 @@ export function PublishWizard({
               no public menu page, so there is no link to share.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onBack}
-            className="rounded-full border border-line-300 px-3 py-1.5 text-xs font-medium text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-          >
-            {backLabel}
-          </button>
+          {/* After a capture publish the review is gone (the shell clears the
+              capture on success), so a "Back to review" button would land on
+              the empty capture start. The success already offers Keep editing
+              and Tables; only editing-host back targets survive here. */}
+          {backLabel !== "← Back to review" && (
+            <button
+              type="button"
+              onClick={onBack}
+              className="rounded-full border border-line-300 px-3 py-1.5 text-xs font-medium text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+            >
+              {backLabel}
+            </button>
+          )}
         </div>
 
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -458,19 +517,12 @@ export function PublishWizard({
                 </p>
               )}
 
-              <div>
-                <button
-                  type="button"
-                  onClick={() => void handlePublish()}
-                  disabled={!canSubmit}
-                  className="w-full rounded-full bg-accent-700 px-6 py-3 text-base font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 sm:w-auto"
-                >
-                  {busy ? "Publishing…" : "Publish my menu"}
-                </button>
-                <p className="mt-2 text-xs text-ink-500">
-                  Free while the promotion lasts. The draft is saved before anything is sent.
-                </p>
-              </div>
+              <PublishActions
+                busy={busy}
+                canSubmit={canSubmit}
+                onPublish={() => void handlePublish()}
+                onSkip={onSkip}
+              />
             </>
           )}
         </section>

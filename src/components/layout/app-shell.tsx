@@ -654,7 +654,12 @@ export function AppShell() {
    */
   function publishWizardStop(
     doc: MenuDocument,
-    options: { onBack: () => void; backLabel: string; showJourney: boolean }
+    options: {
+      onBack: () => void;
+      backLabel: string;
+      showJourney: boolean;
+      onSkip: () => void;
+    }
   ) {
     return (
       <PublishWizard
@@ -669,6 +674,7 @@ export function AppShell() {
         onBack={options.onBack}
         onOpenTables={() => navigate({ screen: "tables" })}
         onOpenEditor={() => navigate({ screen: "editor", menuId: doc.id, mode: "edit" })}
+        onSkip={options.onSkip}
         showJourney={options.showJourney}
         backLabel={options.backLabel}
       />
@@ -1390,6 +1396,8 @@ export function AppShell() {
                   onBack: () => navigate({ screen: "editor", menuId: routedDoc.id, mode: "edit" }),
                   backLabel: "← Back to editing",
                   showJourney: true,
+                  // No draft to file here — skipping is the same screen back.
+                  onSkip: () => navigate({ screen: "editor", menuId: routedDoc.id, mode: "edit" }),
                 })
               ) : (
                 <MenuEditor
@@ -1526,6 +1534,13 @@ export function AppShell() {
                   onBack: () => setCaptureView("review"),
                   backLabel: "← Back to review",
                   showJourney: false,
+                  // The draft is saved and open: drop the capture flow and
+                  // land in its editor, where publishing waits for later.
+                  onSkip: () => {
+                    const menuId = publishDraft.id;
+                    handleClearCapture();
+                    navigate({ screen: "editor", menuId, mode: "edit" });
+                  },
                 })
               : null
           }
