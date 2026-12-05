@@ -17,6 +17,7 @@ import {
   type MenuItemImage,
 } from "./schema";
 import type { ItemPatch, NewCategoryInput, NewItemInput } from "./types";
+import { AUD_ONLY } from "./currencies";
 import { cleanDietaryLabel } from "./dietary-labels";
 
 export function generateId(): string {
@@ -72,7 +73,7 @@ function clampInsertIndex(index: number, length: number): number {
   return Math.min(Math.max(Math.trunc(index), 0), length);
 }
 
-/** Create an empty menu document. */
+/** Create an empty menu document (AUD while the single-currency flag is on). */
 export function createMenuDocument(input?: {
   title?: string;
   currency?: string | null;
@@ -81,7 +82,7 @@ export function createMenuDocument(input?: {
     schemaVersion: SCHEMA_VERSION,
     id: generateId(),
     title: input?.title?.trim() ? input.title.trim() : "Untitled menu",
-    currency: input?.currency ?? null,
+    currency: input?.currency ?? (AUD_ONLY ? "AUD" : null),
     categories: [],
     modifierTemplates: [],
     labelMeanings: {},

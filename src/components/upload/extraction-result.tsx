@@ -19,6 +19,7 @@ import { CommitInput, CommitNumber } from "@/components/menu-editor/fields";
 import { OrderPagePreview } from "@/components/order/order-page-preview";
 import { PhoneFrame } from "@/components/ui/phone-frame";
 import { dedupeDietaryLabels } from "@/features/menu/dietary-labels";
+import { displayCurrency } from "@/features/menu/currencies";
 import { hasAnyPrice } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
 
@@ -111,8 +112,8 @@ interface ExtractionResultProps {
 
 function formatPrice(item: PreviewItem, fallbackCurrency: string | null): string {
   if (item.price === null) return item.variants.length > 0 ? "Per size" : "Price needed";
-  const currency = item.currency ?? fallbackCurrency ?? "";
-  return `${currency ? `${currency} ` : ""}${item.price.toFixed(2)}`;
+  const shown = displayCurrency(item.currency ?? fallbackCurrency);
+  return `${shown ? `${shown} ` : ""}${item.price.toFixed(2)}`;
 }
 
 /** An exception, not everything: unpriced (unless accepted) or carrying an

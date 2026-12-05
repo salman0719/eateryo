@@ -17,6 +17,8 @@
 
 import { z } from "zod";
 
+import { displayCurrency } from "@/features/menu/currencies";
+
 /** The operation cap from the scope doc: a proposal, not a bulk import. */
 export const ASSISTANT_MAX_OPERATIONS = 12;
 
@@ -209,7 +211,7 @@ export type ApplyProposalRequest = z.infer<typeof applyProposalRequestSchema>;
 
 /** Format a price the same way the server's preview does. */
 export function formatProposalPrice(price: number, currency: string | null): string {
-  return currency ? `${price} ${currency}` : String(price);
+  return currency ? `${price} ${displayCurrency(currency)}` : String(price);
 }
 
 /**

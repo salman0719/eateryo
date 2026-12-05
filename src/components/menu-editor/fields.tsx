@@ -3,6 +3,8 @@
 import { useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 
+import { AUD_ONLY, POPULAR_CURRENCIES } from "@/features/menu/currencies";
+
 import {
   dedupeDietaryLabels,
   sameDietaryLabels,
@@ -284,6 +286,55 @@ export function CommitTags({
       )}
       {hint && <span className="mt-1 block text-[11px] text-ink-500">{hint}</span>}
     </div>
+  );
+}
+
+/**
+ * Currency picker over the shared top-10 list. Commits immediately on
+ * change (no blur dance: a select is already an explicit choice).
+ *
+ * A stored value outside the list (e.g. a legacy "$" symbol) is kept as a
+ * visible extra option so it never silently vanishes; picking from the
+ * list replaces it.
+ */
+export function CurrencySelect({
+  label,
+  value,
+  onCommit,
+  emptyLabel,
+}: {
+  label: string;
+  value: string | null;
+  onCommit: (value: string | null) => void;
+  emptyLabel: string;
+}) {
+  const known = POPULAR_CURRENCIES.some((entry) => entry.code === value);
+  // Single-currency mode: the choice is made for the owner, so the control
+  // is inert rather than removed — the layout stays put and flipping
+  // AUD_ONLY back restores the list with no layout shift.
+  const locked = AUD_ONLY;
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-ink-500">{label}</span>
+      <select
+        aria-label={label}
+        value={value ?? ""}
+        disabled={locked}
+        onChange={(event) => {
+          const next = event.target.value;
+          onCommit(next ? next : null);
+        }}
+        className={`${fieldInputClassName} disabled:cursor-not-allowed disabled:bg-surface-100 disabled:opacity-60`}
+      >
+        <option value="">{emptyLabel}</option>
+        {POPULAR_CURRENCIES.map((entry) => (
+          <option key={entry.code} value={entry.code}>
+            {entry.label}
+          </option>
+        ))}
+        {value && !known && <option value={value}>{value}</option>}
+      </select>
+    </label>
   );
 }
 

@@ -96,8 +96,8 @@ describe("summarizeMenuChanges", () => {
     });
     expect(summary.rows).toEqual([
       { kind: "renamed", name: "Oat Latte", detail: "was “Latte”" },
-      { kind: "repriced", name: "Mocha", detail: "USD 5.00 → USD 5.50" },
-      { kind: "added", name: "Flat White", detail: "USD 4.25" },
+      { kind: "repriced", name: "Mocha", detail: "$ 5.00 → $ 5.50" },
+      { kind: "added", name: "Flat White", detail: "$ 4.25" },
       { kind: "removed", name: "Tea", detail: null },
     ]);
   });
@@ -241,7 +241,7 @@ describe("summarizeMenuChanges", () => {
     ]);
 
     expect(summarizeMenuChanges(before, after).rows).toEqual([
-      { kind: "added", name: "Tea", detail: "USD 3.00" },
+      { kind: "added", name: "Tea", detail: "$ 3.00" },
     ]);
   });
 
@@ -268,7 +268,7 @@ describe("summarizeMenuChanges", () => {
     ]);
 
     expect(summarizeMenuChanges(before, after).rows).toEqual([
-      { kind: "added", name: "Toast", detail: "USD 6.00" },
+      { kind: "added", name: "Toast", detail: "$ 6.00" },
     ]);
   });
 
@@ -300,7 +300,7 @@ describe("summarizeMenuChanges", () => {
       {
         kind: "repriced",
         name: "Latte",
-        detail: "Small USD 3.50 → USD 4.00 · Mega added",
+        detail: "Small $ 3.50 → $ 4.00 · Mega added",
       },
     ]);
   });
@@ -309,7 +309,7 @@ describe("summarizeMenuChanges", () => {
     const before = doc([category("c1", "Drinks", [item("i1", "Market Juice", null)])]);
     const after = doc([category("c1", "Drinks", [item("i1", "Market Juice", 6)])]);
     expect(summarizeMenuChanges(before, after).rows).toEqual([
-      { kind: "repriced", name: "Market Juice", detail: "— → USD 6.00" },
+      { kind: "repriced", name: "Market Juice", detail: "— → $ 6.00" },
     ]);
   });
 

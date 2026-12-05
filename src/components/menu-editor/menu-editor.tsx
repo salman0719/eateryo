@@ -75,7 +75,7 @@ import { PhoneFrame } from "@/components/ui/phone-frame";
 import { PreviewBrandBar } from "./preview-brand-bar";
 
 import { AvailabilityPanel } from "./availability-panel";
-import { CommitInput } from "./fields";
+import { CommitInput, CurrencySelect } from "./fields";
 import { DishRow, type DishRowActions } from "./dish-row";
 import { ItemInspector } from "./item-inspector";
 import { ModifiersPanel } from "./modifiers-panel";
@@ -1468,14 +1468,11 @@ export function MenuEditor({
                   value={doc.title}
                   onCommit={(title) => onChange({ ...doc, title: title.trim() })}
                 />
-                <CommitInput
+                <CurrencySelect
                   label="Currency"
-                  value={doc.currency ?? ""}
-                  validate={() => null}
-                  placeholder="e.g. USD"
-                  onCommit={(currency) =>
-                    onChange({ ...doc, currency: currency.trim() ? currency.trim() : null })
-                  }
+                  value={doc.currency}
+                  emptyLabel="No currency"
+                  onCommit={(currency) => onChange({ ...doc, currency })}
                 />
               </div>
               {sourceLabel &&
