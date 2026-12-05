@@ -324,7 +324,7 @@ export function CurrencySelect({
           const next = event.target.value;
           onCommit(next ? next : null);
         }}
-        className={fieldInputClassName}
+        className={`${fieldInputClassName} disabled:cursor-not-allowed disabled:bg-surface-100 disabled:opacity-60`}
       >
         <option value="">{emptyLabel}</option>
         {POPULAR_CURRENCIES.map((entry) => (
