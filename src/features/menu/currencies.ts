@@ -10,6 +10,27 @@ export interface PopularCurrency {
   label: string;
 }
 
+/** Display symbol per ISO code. Codes without a common symbol (CHF) map
+ * to themselves; anything unlisted (legacy symbols like "$" or "€")
+ * passes through unchanged, so prices print an icon when there is one. */
+export const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: "$",
+  EUR: "\u20AC",
+  GBP: "\u00A3",
+  JPY: "\u00A5",
+  CAD: "CA$",
+  AUD: "A$",
+  CNY: "CN\u00A5",
+  INR: "\u20B9",
+  MXN: "MX$",
+};
+
+/** Icon for a stored currency code ("AUD" -> "A$"); null/"" stays "". */
+export function displayCurrency(code: string | null): string {
+  if (!code) return "";
+  return CURRENCY_SYMBOLS[code.toUpperCase()] ?? code;
+}
+
 export const POPULAR_CURRENCIES: readonly PopularCurrency[] = [
   { code: "USD", label: "USD — US Dollar ($)" },
   { code: "EUR", label: "EUR — Euro (€)" },

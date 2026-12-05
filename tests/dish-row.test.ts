@@ -36,7 +36,7 @@ describe("DishRow", () => {
     const html = renderRow(0);
     expect(html).toContain("Espresso");
     expect(html).toContain("2 sizes");
-    expect(html).toContain("AUD 2.50");
+    expect(html).toContain("A$ 2.50");
     expect(html).not.toContain("Double shot, syrupy and bright.");
   });
 

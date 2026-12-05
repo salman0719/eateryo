@@ -115,7 +115,7 @@ describe("order alerts", () => {
       expect(content.subject).toContain("Table 4");
       expect(content.subject).toContain("Bistro Four");
       expect(content.text).toContain("2× Flat <b>white</b> (Large)");
-      expect(content.text).toContain("USD 9.00");
+      expect(content.text).toContain("$ 9.00");
       expect(content.html).toContain("https://cafe.test/orders");
     });
 
@@ -137,7 +137,7 @@ describe("order alerts", () => {
           },
         ],
       });
-      expect(content.text).toContain("1× Burger + <b>Onions</b>, Bacon — USD 11.50");
+      expect(content.text).toContain("1× Burger + <b>Onions</b>, Bacon — $ 11.50");
       expect(content.html).toContain("+ &lt;b&gt;Onions&lt;/b&gt;, Bacon");
       expect(content.html).not.toContain("<b>Onions</b>");
     });

@@ -13,20 +13,30 @@ describe("formatPreviewPrice", () => {
   });
 
   it("prefers the item currency over the menu currency", () => {
-    expect(formatPreviewPrice(4.5, "GBP", "USD")).toBe("GBP 4.50");
+    expect(formatPreviewPrice(4.5, "GBP", "USD")).toBe("£ 4.50");
   });
 
   it("falls back to the menu currency when the item has none", () => {
-    expect(formatPreviewPrice(4.5, null, "USD")).toBe("USD 4.50");
+    expect(formatPreviewPrice(4.5, null, "USD")).toBe("$ 4.50");
   });
 
   it("renders a bare fixed-point amount when no currency is known", () => {
     expect(formatPreviewPrice(4.5, null, null)).toBe("4.50");
-    expect(formatPreviewPrice(0, null, "USD")).toBe("USD 0.00");
+    expect(formatPreviewPrice(0, null, "USD")).toBe("$ 0.00");
   });
 
   it("rounds to two decimals", () => {
-    expect(formatPreviewPrice(12.345, "USD", null)).toBe("USD 12.35");
+    expect(formatPreviewPrice(12.345, "USD", null)).toBe("$ 12.35");
+  });
+});
+
+describe("displayCurrency", () => {
+  it("prints the icon when there is one and the code when there is not", async () => {
+    const { displayCurrency } = await import("../src/features/menu/currencies");
+    expect(displayCurrency("AUD")).toBe("A$");
+    expect(displayCurrency("CHF")).toBe("CHF");
+    expect(displayCurrency("$")).toBe("$");
+    expect(displayCurrency(null)).toBe("");
   });
 });
 
@@ -46,11 +56,11 @@ describe("formatPriceDelta", () => {
 
 describe("formatPreviewPriceList", () => {
   it("states the currency once and separates each size with a pipe", () => {
-    expect(formatPreviewPriceList([4.5, 6, 8], "USD", null)).toBe("USD 4.50 | 6.00 | 8.00");
+    expect(formatPreviewPriceList([4.5, 6, 8], "USD", null)).toBe("$ 4.50 | 6.00 | 8.00");
   });
 
   it("keeps an unread size's em dash in place instead of dropping it", () => {
-    expect(formatPreviewPriceList([4.5, null, 8], null, "EUR")).toBe("EUR 4.50 | — | 8.00");
+    expect(formatPreviewPriceList([4.5, null, 8], null, "EUR")).toBe("€ 4.50 | — | 8.00");
   });
 
   it("prints no currency when not a single size is priced", () => {
@@ -58,7 +68,7 @@ describe("formatPreviewPriceList", () => {
   });
 
   it("matches the single-price wording for one amount", () => {
-    expect(formatPreviewPriceList([4.5], null, "USD")).toBe("USD 4.50");
+    expect(formatPreviewPriceList([4.5], null, "USD")).toBe("$ 4.50");
     expect(formatPreviewPriceList([], "USD", null)).toBe("—");
   });
 });
@@ -74,7 +84,7 @@ describe("formatItemPrice", () => {
   };
 
   it("lists every size's price for a per-size dish", () => {
-    expect(formatItemPrice(item, "USD")).toBe("USD 3.00 | 5.00");
+    expect(formatItemPrice(item, "USD")).toBe("$ 3.00 | 5.00");
   });
 
   it("uses the dish's own price when its variants carry none", () => {
@@ -83,7 +93,7 @@ describe("formatItemPrice", () => {
         { price: 4.5, currency: null, variants: [{ name: "Small", price: null }] },
         "USD"
       )
-    ).toBe("USD 4.50");
+    ).toBe("$ 4.50");
   });
 
   it("still renders one honest em dash when nothing is priced", () => {

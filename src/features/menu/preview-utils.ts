@@ -6,6 +6,7 @@
  * em dash (never invent prices; show nulls honestly).
  */
 
+import { displayCurrency } from "./currencies";
 import type { MenuItem } from "./schema";
 
 /**
@@ -18,12 +19,12 @@ export function formatPreviewPrice(
   fallbackCurrency: string | null
 ): string {
   if (price === null) return "—";
-  const effective = currency ?? fallbackCurrency ?? "";
+  const effective = displayCurrency(currency ?? fallbackCurrency);
   return `${effective ? `${effective} ` : ""}${price.toFixed(2)}`;
 }
 
 /**
- * Format one dish's prices as `USD 4.50 | 6.00 | 8.00` — a dish priced per
+ * Format one dish's prices as `A$ 4.50 | 6.00 | 8.00` — a dish priced per
  * size states the currency once, and an unread size keeps its own em dash
  * rather than closing the gap (a three-size dish must not look two-sized).
  */
@@ -36,7 +37,7 @@ export function formatPreviewPriceList(
   if (prices.length === 1) {
     return formatPreviewPrice(prices[0] ?? null, currency, fallbackCurrency);
   }
-  const effective = currency ?? fallbackCurrency ?? "";
+  const effective = displayCurrency(currency ?? fallbackCurrency);
   const amounts = prices.map((price) => (price === null ? "—" : price.toFixed(2))).join(" | ");
   const anyPriced = prices.some((price) => price !== null);
   return anyPriced && effective ? `${effective} ${amounts}` : amounts;
