@@ -3,7 +3,7 @@
 import { useState, type Ref } from "react";
 import { flushSync } from "react-dom";
 
-import { POPULAR_CURRENCIES } from "@/features/menu/currencies";
+import { AUD_ONLY, POPULAR_CURRENCIES } from "@/features/menu/currencies";
 
 import {
   dedupeDietaryLabels,
@@ -309,12 +309,17 @@ export function CurrencySelect({
   emptyLabel: string;
 }) {
   const known = POPULAR_CURRENCIES.some((entry) => entry.code === value);
+  // Single-currency mode: the choice is made for the owner, so the control
+  // is inert rather than removed — the layout stays put and flipping
+  // AUD_ONLY back restores the list with no layout shift.
+  const locked = AUD_ONLY;
   return (
     <label className="block">
       <span className="mb-1 block text-xs font-medium text-ink-500">{label}</span>
       <select
         aria-label={label}
         value={value ?? ""}
+        disabled={locked}
         onChange={(event) => {
           const next = event.target.value;
           onCommit(next ? next : null);

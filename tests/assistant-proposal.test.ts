@@ -169,7 +169,7 @@ describe("applyProposalOperations", () => {
     expect(applied.preview.operations[1].changes).toContainEqual({
       label: "Price",
       before: null,
-      after: "9.5 A$",
+      after: "9.5 $",
     });
     // The input document is untouched.
     expect(before.categories).toHaveLength(6);
@@ -214,7 +214,7 @@ describe("applyProposalOperations", () => {
     const priceChange = applied.preview.operations[0].changes.find(
       (change) => change.label === "Price"
     );
-    expect(priceChange).toEqual({ label: "Price", before: "4.5 A$", after: "5.5 A$" });
+    expect(priceChange).toEqual({ label: "Price", before: "4.5 $", after: "5.5 $" });
     expect(applied.preview.operations[2].summary).toContain("Coffee");
     expect(applied.preview.operations[3].summary).toContain("Breakfast");
   });
@@ -337,7 +337,7 @@ describe("applyProposalOperations", () => {
     expect(edited.preview.operations[0].changes).toContainEqual({
       label: "Price",
       before: null,
-      after: "4.25 A$",
+      after: "4.25 $",
     });
     // A price edit never changes the operation list or the counts.
     expect(edited.preview.operations[0].summary).toBe(proposal.preview.operations[0].summary);

@@ -10,6 +10,12 @@ export interface PopularCurrency {
   label: string;
 }
 
+/** Single-currency mode: only the Australian dollar is offered, so the
+ * currency selects render disabled on AUD and prices print "$" (no one
+ * needs disambiguating when there is exactly one currency). Flip to false
+ * to re-open the full top-10 list with per-code symbols ("A$"). */
+export const AUD_ONLY = true;
+
 /** Display symbol per ISO code. Codes without a common symbol (CHF) map
  * to themselves; anything unlisted (legacy symbols like "$" or "€")
  * passes through unchanged, so prices print an icon when there is one. */
@@ -25,9 +31,11 @@ export const CURRENCY_SYMBOLS: Record<string, string> = {
   MXN: "MX$",
 };
 
-/** Icon for a stored currency code ("AUD" -> "A$"); null/"" stays "". */
+/** Icon for a stored currency code ("AUD" -> "$" while AUD_ONLY, else
+ * "A$"); null/"" stays "". */
 export function displayCurrency(code: string | null): string {
   if (!code) return "";
+  if (AUD_ONLY && code.toUpperCase() === "AUD") return "$";
   return CURRENCY_SYMBOLS[code.toUpperCase()] ?? code;
 }
 

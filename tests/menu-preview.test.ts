@@ -33,7 +33,7 @@ describe("formatPreviewPrice", () => {
 describe("displayCurrency", () => {
   it("prints the icon when there is one and the code when there is not", async () => {
     const { displayCurrency } = await import("../src/features/menu/currencies");
-    expect(displayCurrency("AUD")).toBe("A$");
+    expect(displayCurrency("AUD")).toBe("$");
     expect(displayCurrency("CHF")).toBe("CHF");
     expect(displayCurrency("$")).toBe("$");
     expect(displayCurrency(null)).toBe("");
