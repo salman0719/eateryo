@@ -59,10 +59,11 @@ export function formatItemPrice(
 
 /**
  * Format an option-choice price delta as "+1.50" / "−0.50".
- * Returns an empty string when the delta is unknown (nothing is invented).
+ * Returns an empty string when the delta is unknown (nothing is invented)
+ * or zero (an included choice prints no amount).
  */
 export function formatPriceDelta(delta: number | null): string {
-  if (delta === null) return "";
+  if (delta === null || delta === 0) return "";
   const sign = delta < 0 ? "−" : "+";
   return `${sign}${Math.abs(delta).toFixed(2)}`;
 }

@@ -168,7 +168,7 @@ export function DinerLookCard({
     categoryNav: DinerCategoryNav,
     dishLayout: DinerDishLayout
   ): DinerTheme {
-    if (preset === "eucalyptus" && categoryNav === "pills" && dishLayout === "carousel") {
+    if (preset === "eucalyptus" && categoryNav === "underline" && dishLayout === "grid") {
       return null;
     }
     return { preset, categoryNav, dishLayout };

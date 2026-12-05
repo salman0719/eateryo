@@ -92,7 +92,8 @@ describe("buildAssistantSystemPrompt", () => {
     expect(prompt).toContain(menu.categories[0].id);
     expect(prompt).toContain(menu.categories[0].items[0].id);
     expect(prompt).toContain(menu.categories[0].items[0].name);
-    expect(prompt).toContain("no price");
+    // The demo menu is fully priced, so the index carries real prices.
+    expect(prompt).toContain("12.5");
   });
 
   it("neutralizes angle brackets in menu content so a name cannot close the block", () => {

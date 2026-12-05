@@ -152,8 +152,8 @@ describe("sendAssistantMessage with a menu", () => {
       basedOnUpdatedAt: "2026-10-24T10:00:00.000Z",
       currency: "USD",
       preview: {
-        before: { title: "Lunch", categories: 2, items: 4 },
-        after: { title: "Lunch", categories: 3, items: 4 },
+        before: { title: "Lunch", categories: 6, items: 21 },
+        after: { title: "Lunch", categories: 7, items: 21 },
         operations: [
           {
             op: "add_category" as const,
@@ -177,7 +177,7 @@ describe("sendAssistantMessage with a menu", () => {
 
     expect(turn.outcome).toBe("propose");
     expect(turn.proposal?.operations).toHaveLength(1);
-    expect(turn.proposal?.preview.after.categories).toBe(3);
+    expect(turn.proposal?.preview.after.categories).toBe(7);
     expect(JSON.parse(String((fetchImpl.mock.calls[0][1] as RequestInit).body))).toEqual({
       message: "Add desserts",
       history: [],
@@ -217,8 +217,8 @@ describe("applyAssistantProposal", () => {
     doc,
   };
   const preview = {
-    before: { title: "Lunch", categories: 2, items: 4 },
-    after: { title: "Lunch", categories: 3, items: 4 },
+    before: { title: "Lunch", categories: 6, items: 21 },
+    after: { title: "Lunch", categories: 7, items: 21 },
     operations: [
       {
         op: "add_category" as const,
@@ -242,7 +242,7 @@ describe("applyAssistantProposal", () => {
     );
 
     expect(result.menu.id).toBe("menu-1");
-    expect(result.preview.after.categories).toBe(3);
+    expect(result.preview.after.categories).toBe(7);
     expect(JSON.parse(String((fetchImpl.mock.calls[0][1] as RequestInit).body))).toEqual({
       menuId: "menu-1",
       expectedUpdatedAt: "2026-10-24T10:00:00.000Z",

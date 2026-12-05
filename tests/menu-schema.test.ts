@@ -6,7 +6,7 @@ import { createSampleMenuDocument } from "../src/features/menu/sample-menu";
 describe("menuDocumentSchema", () => {
   it("accepts the sample menu fixture", () => {
     const parsed = menuDocumentSchema.parse(createSampleMenuDocument());
-    expect(parsed.categories).toHaveLength(2);
+    expect(parsed.categories).toHaveLength(6);
     // The fixture mirrors a real extraction: the photo names the café, so the
     // menu itself is the main one and the café name is kept as provenance.
     expect(parsed.title).toBe("Main Menu");
