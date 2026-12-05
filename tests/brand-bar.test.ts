@@ -6,7 +6,13 @@ import { BrandBar } from "@/components/layout/brand-bar";
 import { BrandLockup } from "@/components/ui/brand";
 import { shellColumnVisible } from "@/features/navigation/routes";
 
-function render(props: { signedIn: boolean; sessionPending: boolean; onSignIn?: () => void }) {
+function render(props: {
+  signedIn: boolean;
+  sessionPending: boolean;
+  email?: string | null;
+  onSignIn?: () => void;
+  onAccount?: () => void;
+}) {
   return renderToStaticMarkup(createElement(BrandBar, props));
 }
 
@@ -49,6 +55,35 @@ describe("BrandBar", () => {
     const html = render({ signedIn: true, sessionPending: false });
     expect(html).not.toContain('href="/sign-in"');
     expect(html).not.toContain("Sign in");
+  });
+
+  it("names the session with an identity chip while signed in", () => {
+    const html = render({
+      signedIn: true,
+      sessionPending: false,
+      email: "owner@cafe.test",
+      onAccount: () => {},
+    });
+    expect(html).toContain('aria-label="Signed in as owner@cafe.test"');
+    expect(html).toContain(">O</button>");
+    expect(html).not.toContain('href="/sign-in"');
+  });
+
+  it("keeps the chip an indicator when there is nowhere to open", () => {
+    const html = render({
+      signedIn: true,
+      sessionPending: false,
+      email: "owner@cafe.test",
+    });
+    expect(html).toContain('aria-label="Signed in as owner@cafe.test"');
+    expect(html).not.toContain("<button");
+  });
+
+  it("shows no chip while the session is unanswered or the visitor is out", () => {
+    expect(
+      render({ signedIn: true, sessionPending: true, email: "owner@cafe.test" })
+    ).not.toContain("Signed in as");
+    expect(render({ signedIn: false, sessionPending: false })).not.toContain("Signed in");
   });
 
   it("carries no destinations of its own while signed out", () => {
