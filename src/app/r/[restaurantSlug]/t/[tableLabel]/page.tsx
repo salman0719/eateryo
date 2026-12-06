@@ -99,6 +99,9 @@ async function TableLandingContent({
   // A Stripe return adds `?pay=success&session_id=…` (or `pay=cancelled`).
   const resumeToken =
     typeof query.track === "string" && query.track.length > 0 ? query.track : null;
+  // Slice 1 pickup read: `?mode=pickup` preselects the pickup flow. Any other
+  // value (or none) is the existing table flow — no chooser yet (slice 5).
+  const pickupMode = typeof query.mode === "string" && query.mode === "pickup" ? "pickup" : null;
   const payParam = typeof query.pay === "string" ? query.pay : null;
   const returnPay: "success" | "cancelled" | null =
     payParam === "success" || payParam === "cancelled" ? payParam : null;
@@ -151,6 +154,9 @@ async function TableLandingContent({
             restaurantLogo={identity.logo}
             restaurantCover={identity.cover}
             tableLabel={tableLabel}
+            pickupEnabled={identity.pickupEnabled}
+            pickupEstimate={identity.pickupEstimate}
+            pickupMode={pickupMode}
             resumeToken={resumeToken}
             returnPay={returnPay}
             returnSessionId={returnSessionId}
@@ -168,6 +174,9 @@ async function LandingMenus({
   restaurantLogo,
   restaurantCover,
   tableLabel,
+  pickupEnabled,
+  pickupEstimate,
+  pickupMode,
   resumeToken,
   returnPay,
   returnSessionId,
@@ -178,6 +187,9 @@ async function LandingMenus({
   restaurantLogo: BrandAssetImage | null;
   restaurantCover: BrandAssetImage | null;
   tableLabel: string;
+  pickupEnabled: boolean;
+  pickupEstimate: string;
+  pickupMode: "pickup" | null;
   resumeToken: string | null;
   returnPay: "success" | "cancelled" | null;
   returnSessionId: string | null;
@@ -223,6 +235,9 @@ async function LandingMenus({
         doc: menu.doc,
       }))}
       closedMenus={closedMenus}
+      pickupEnabled={pickupEnabled}
+      pickupEstimate={pickupEstimate}
+      pickupMode={pickupMode}
       resumeToken={resumeToken}
       returnPay={returnPay}
       returnSessionId={returnSessionId}

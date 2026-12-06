@@ -34,6 +34,18 @@ export interface TableLandingProps {
   menus: TableOrderMenu[];
   closedMenus: ClosedTableOrderMenu[];
   /**
+   * Slice 1 pickup read: `?mode=pickup` preselects the pickup flow. When
+   * null (or any other value) the page is the existing table flow. No
+   * pickup ordering exists yet — an enabled café shows an honest
+   * coming-soon card (the chosen slice-1 interpretation of "diner sees
+   * pickup live": only reachable via an explicit `?mode=pickup`, no
+   * ordering offered yet), a disabled one the paused card (both link back
+   * to the table flow).
+   */
+  pickupEnabled: boolean;
+  pickupEstimate: string;
+  pickupMode: "pickup" | null;
+  /**
    * The reloadable order token from `?track=`, read server-side so the
    * first paint already knows a resume is coming. While it resolves the
    * page shows a neutral loading state — never the ordering UI, which
@@ -61,6 +73,9 @@ export function TableLandingBody({
   tableLabel,
   menus,
   closedMenus,
+  pickupEnabled,
+  pickupEstimate,
+  pickupMode,
   resumeToken,
   returnPay,
   returnSessionId,
@@ -138,6 +153,53 @@ export function TableLandingBody({
       <div className={`${frame} p-8 text-center`}>
         <p className="text-lg font-semibold text-ink-900">This order link is no longer valid</p>
         <p className="mx-auto mt-2 max-w-md text-sm text-ink-600">{resumeError}</p>
+      </div>
+    );
+  }
+
+  // Slice 1: a `?mode=pickup` visit preselects pickup. The ordering flow
+  // itself ships in slice 2, so an enabled café gets an honest holding
+  // card and a paused café gets the paused card — both with a way back
+  // to the table they scanned from.
+  if (pickupMode === "pickup") {
+    const dineInHref = `/r/${encodeURIComponent(restaurantSlug)}/t/${encodeURIComponent(tableLabel)}`;
+    if (!pickupEnabled) {
+      return (
+        <div className={`${frame} p-8 text-center`}>
+          <p className="text-xs font-semibold tracking-wider text-accent-700 uppercase">
+            Pickup · paused
+          </p>
+          <p className="mt-1 text-lg font-semibold text-ink-900">
+            Not taking pickup orders right now
+          </p>
+          <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-600">
+            {restaurantName} has pickup switched off. Dine-in still works.
+          </p>
+          <a
+            href={dineInHref}
+            className="mt-4 inline-block rounded-full bg-accent-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+          >
+            Dine in instead
+          </a>
+        </div>
+      );
+    }
+    return (
+      <div className={`${frame} p-8 text-center`}>
+        <p className="text-xs font-semibold tracking-wider text-accent-700 uppercase">Pickup</p>
+        <p className="mt-1 text-lg font-semibold text-ink-900">
+          {restaurantName} takes pickup orders — {pickupEstimate}
+        </p>
+        <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-ink-600">
+          Online pickup ordering opens here with the next update. For now, order from your table —
+          the kitchen sees it right away.
+        </p>
+        <a
+          href={dineInHref}
+          className="mt-4 inline-block rounded-full bg-accent-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+        >
+          Order from your table instead
+        </a>
       </div>
     );
   }

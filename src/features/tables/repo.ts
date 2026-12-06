@@ -6,6 +6,7 @@ import {
   publishedMenu,
   restaurant,
   restaurantMembership,
+  type PickupPayment,
 } from "@/lib/db/schema";
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
 import type { DinerTheme } from "@/features/diner-theme/schema";
@@ -317,6 +318,9 @@ export async function getRestaurantBySlug(
   logo: BrandAssetImage | null;
   cover: BrandAssetImage | null;
   dinerTheme: DinerTheme;
+  pickupEnabled: boolean;
+  pickupPayment: PickupPayment;
+  pickupEstimate: string;
 } | null> {
   if (!isSlug(slug)) return null;
   const rows = await db
@@ -327,6 +331,9 @@ export async function getRestaurantBySlug(
       logo: restaurant.logo,
       cover: restaurant.cover,
       dinerTheme: restaurant.dinerTheme,
+      pickupEnabled: restaurant.pickupEnabled,
+      pickupPayment: restaurant.pickupPayment,
+      pickupEstimate: restaurant.pickupEstimate,
     })
     .from(restaurant)
     .where(eq(restaurant.slug, slug));
@@ -339,6 +346,9 @@ export async function getRestaurantBySlug(
     logo: row.logo,
     cover: row.cover,
     dinerTheme: row.dinerTheme ?? null,
+    pickupEnabled: row.pickupEnabled,
+    pickupPayment: row.pickupPayment as PickupPayment,
+    pickupEstimate: row.pickupEstimate,
   };
 }
 

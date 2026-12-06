@@ -9,6 +9,7 @@ import { BrandCard } from "@/components/settings/brand-card";
 import { DinerLookCard } from "@/components/settings/diner-look-card";
 import { OrderAlertsCard } from "@/components/settings/order-alerts";
 import { PaymentsCard } from "@/components/settings/payments-card";
+import { PickupCard } from "@/components/settings/pickup-card";
 import { TeamActivity } from "@/components/settings/team-activity";
 import { UsagePanel } from "@/components/settings/usage-panel";
 import { GuidanceCard } from "@/components/ui/guidance-card";
@@ -243,6 +244,13 @@ export function RestaurantSettings() {
 
           <PaymentsCard
             key={`payments-${selected.id}`}
+            restaurantId={selected.id}
+            restaurantName={selected.name}
+            canManage={canManageSettings}
+          />
+
+          <PickupCard
+            key={`pickup-${selected.id}`}
             restaurantId={selected.id}
             restaurantName={selected.name}
             canManage={canManageSettings}

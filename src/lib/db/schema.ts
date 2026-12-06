@@ -333,6 +333,12 @@ export const accountAccessState = pgTable("account_access_state", {
  * (`/r/<restaurant>/<menu>`) — claimed from the name when it is first
  * needed, so it is nullable until then.
  */
+/** Default rough pickup estimate, shown when the owner leaves it blank. */
+export const DEFAULT_PICKUP_ESTIMATE = "Ready in about 20 min";
+
+/** Which till a pickup diner pays at. `choice` lets the diner pick per order. */
+export type PickupPayment = "online" | "counter" | "choice";
+
 export const restaurant = pgTable(
   "restaurant",
   {
@@ -355,6 +361,18 @@ export const restaurant = pgTable(
      */
     orderAlertsEnabled: boolean("order_alerts_enabled").notNull().default(true),
     orderAlertEmail: text("order_alert_email"),
+    /**
+     * Pickup orders (slice 1): owner switch, OFF by default; which till the
+     * diner pays at (`online` = pay online, `counter` = pay at pickup,
+     * `choice` = the diner picks per order); and the rough ready estimate
+     * shown verbatim (no clock, no slots). The 120-char cap lives in the
+     * feature layer (`src/features/pickup/prefs.ts`), not in DDL.
+     */
+    pickupEnabled: boolean("pickup_enabled").notNull().default(false),
+    pickupPayment: text("pickup_payment", { enum: ["online", "counter", "choice"] })
+      .notNull()
+      .default("online"),
+    pickupEstimate: text("pickup_estimate").notNull().default(DEFAULT_PICKUP_ESTIMATE),
     /**
      * Brand assets (Settings step): logo + cover photo, the same stored
      * shape as a dish photo. Null until the owner uploads one; removal
