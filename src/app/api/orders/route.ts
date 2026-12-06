@@ -10,8 +10,11 @@ import {
   listOrdersForStaff,
   OrderRepoError,
   placeOrderFromSlug,
+  placePickupOrder,
   placeTableOrder,
 } from "@/features/orders/repo";
+import { orderKindSchema, type Order } from "@/features/orders/schema";
+import { normalizePickupContact, pickupContactProblem } from "@/features/pickup/details";
 import { maybeEmailNewOrder } from "@/features/orders/order-mailer";
 import { getRestaurantBySlug } from "@/features/tables/repo";
 import { getSessionUserId } from "@/lib/auth/session";
@@ -61,13 +64,27 @@ const orderBodySchema = z
     /** Single-menu path: the menu's own address segment. Omit on the table path. */
     slug: z.string().trim().min(1).max(64).nullable().optional(),
     /**
-     * The café's public slug. Required on both paths: alongside `slug` on
-     * the single-menu path (`/r/<slug>/m/<menu>/order`), and on its own on
-     * the table path (`/r/<slug>/t/<table>`, where every line names its menu).
+     * The café's public slug. Required on all three paths: alongside `slug`
+     * on the single-menu path (`/r/<slug>/m/<menu>/order`), and on its own
+     * on the table path (`/r/<slug>/t/<table>`) and the pickup path
+     * (`kind: "pickup"`), where every line names its menu.
      */
     restaurantSlug: z.string().trim().min(1).max(64).nullable().optional(),
-    tableLabel: z.string().trim().min(1).max(24),
+    /** `pickup` places a café pickup ticket; absent reads as a table order. */
+    kind: orderKindSchema.optional(),
+    /** Required on the table paths; a pickup order has no table to copy. */
+    tableLabel: z.string().trim().min(1).max(24).optional(),
     note: z.string().max(280).nullable().optional(),
+    /**
+     * Pickup details (slice 2). Only the shape is checked here; the
+     * required/optional rules and their diner-facing sentences live in
+     * `pickupContactProblem`, so the form and the API agree.
+     */
+    dinerName: z.string().max(200).nullable().optional(),
+    pickupPhone: z.string().max(200).nullable().optional(),
+    pickupEmail: z.string().max(320).nullable().optional(),
+    /** The diner's pick when the owner lets them choose how to pay. */
+    payOnline: z.boolean().optional(),
     lines: z.array(orderLineBodySchema).min(1).max(30),
     /** Honeypot: rendered off-screen, so only a script fills it. */
     website: z.string().max(200).optional(),
@@ -75,6 +92,20 @@ const orderBodySchema = z
   .superRefine((data, ctx) => {
     if (!data.restaurantSlug) {
       ctx.addIssue({ code: "custom", message: "A menu or restaurant link is required." });
+      return;
+    }
+    if (data.kind === "pickup") {
+      // Pickup orders come from the café link, never a single-menu link,
+      // and every line names its menu like a table ticket.
+      if (data.slug) {
+        ctx.addIssue({ code: "custom", message: "Pickup lines name their own menu." });
+      } else if (data.lines.some((line) => !line.menuSlug)) {
+        ctx.addIssue({ code: "custom", message: "Every line needs its menu." });
+      }
+      return;
+    }
+    if (!data.tableLabel) {
+      ctx.addIssue({ code: "custom", message: "A table label is required." });
     } else if (data.slug && data.lines.some((line) => line.menuSlug)) {
       ctx.addIssue({ code: "custom", message: "Lines cannot name a menu on this link." });
     } else if (!data.slug && data.lines.some((line) => !line.menuSlug)) {
@@ -95,6 +126,10 @@ function mapRepoError(error: OrderRepoError): NextResponse {
   switch (error.code) {
     case "menu_not_live":
       return errorResponse("menu_not_live", error.message, 404);
+    case "pickup_disabled":
+      // The café exists but is not taking pickup right now: a state
+      // answer, not a probe of another tenant.
+      return errorResponse("pickup_disabled", error.message, 409);
     case "unknown_item":
     case "item_unavailable":
       return errorResponse(error.code, error.message, 409);
@@ -149,6 +184,23 @@ export async function POST(request: Request) {
     return errorResponse("invalid_body", "That submission could not be accepted.", 400);
   }
 
+  // Pickup details are checked before the limiter is touched: a typo must
+  // not spend the caller's order budget, and the form reads the same
+  // sentence from `pickupContactProblem`.
+  if (parsed.data.kind === "pickup") {
+    const problem = pickupContactProblem(
+      normalizePickupContact({
+        name: parsed.data.dinerName,
+        phone: parsed.data.pickupPhone,
+        email: parsed.data.pickupEmail,
+      })
+    );
+    if (problem) {
+      // `field` lets the form mark the input the diner must fix.
+      return errorResponse("invalid_body", problem.message, 400, { field: problem.field });
+    }
+  }
+
   const now = new Date();
   try {
     const limit = await consumeOrderRateLimit(getDb(), callerBucket(request, now), now);
@@ -170,40 +222,55 @@ export async function POST(request: Request) {
       return response;
     }
 
-    // The schema's refine above guarantees exactly one shape: a body that
-    // names a menu on every line is the table path, a body carrying `slug`
-    // is the single-menu path (always with the café it was printed under).
-    // Branch on `slug` first — single-menu links send both.
-    if (parsed.data.slug && !parsed.data.restaurantSlug) {
-      return errorResponse("invalid_body", "A menu or restaurant link is required.", 400);
+    // The refine above guarantees a restaurant slug and, on the table
+    // paths, a table label. Branch on pickup first, then `slug`
+    // (single-menu links send both), then the table path.
+    let order: Order | null = null;
+    if (parsed.data.kind === "pickup") {
+      order = await placePickupOrder(getDb(), {
+        restaurantSlug: parsed.data.restaurantSlug ?? "",
+        note: parsed.data.note ?? null,
+        contact: normalizePickupContact({
+          name: parsed.data.dinerName,
+          phone: parsed.data.pickupPhone,
+          email: parsed.data.pickupEmail,
+        }),
+        payOnline: parsed.data.payOnline,
+        lines: parsed.data.lines.map((line) => ({
+          menuSlug: line.menuSlug ?? "",
+          menuItemId: line.menuItemId,
+          variantName: line.variantName,
+          options: line.options,
+          quantity: line.quantity,
+        })),
+      });
+    } else if (parsed.data.slug) {
+      order = await placeOrderFromSlug(getDb(), {
+        slug: parsed.data.slug,
+        restaurantSlug: parsed.data.restaurantSlug ?? "",
+        tableLabel: parsed.data.tableLabel ?? "",
+        note: parsed.data.note ?? null,
+        lines: parsed.data.lines.map((line) => ({
+          menuItemId: line.menuItemId,
+          variantName: line.variantName,
+          options: line.options,
+          quantity: line.quantity,
+        })),
+      });
+    } else if (parsed.data.restaurantSlug) {
+      order = await placeTableOrder(getDb(), {
+        restaurantSlug: parsed.data.restaurantSlug,
+        tableLabel: parsed.data.tableLabel ?? "",
+        note: parsed.data.note ?? null,
+        lines: parsed.data.lines.map((line) => ({
+          menuSlug: line.menuSlug ?? "",
+          menuItemId: line.menuItemId,
+          variantName: line.variantName,
+          options: line.options,
+          quantity: line.quantity,
+        })),
+      });
     }
-    const order = parsed.data.slug
-      ? await placeOrderFromSlug(getDb(), {
-          slug: parsed.data.slug,
-          restaurantSlug: parsed.data.restaurantSlug ?? "",
-          tableLabel: parsed.data.tableLabel,
-          note: parsed.data.note ?? null,
-          lines: parsed.data.lines.map((line) => ({
-            menuItemId: line.menuItemId,
-            variantName: line.variantName,
-            options: line.options,
-            quantity: line.quantity,
-          })),
-        })
-      : parsed.data.restaurantSlug
-        ? await placeTableOrder(getDb(), {
-            restaurantSlug: parsed.data.restaurantSlug,
-            tableLabel: parsed.data.tableLabel,
-            note: parsed.data.note ?? null,
-            lines: parsed.data.lines.map((line) => ({
-              menuSlug: line.menuSlug ?? "",
-              menuItemId: line.menuItemId,
-              variantName: line.variantName,
-              options: line.options,
-              quantity: line.quantity,
-            })),
-          })
-        : null;
     if (!order) {
       return errorResponse("invalid_body", "A menu or restaurant link is required.", 400);
     }

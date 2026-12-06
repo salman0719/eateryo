@@ -17,6 +17,7 @@ function order(overrides: Partial<Order> = {}): Order {
     menuId: "menu-1",
     menuTitle: "Main Menu",
     tableLabel: "3",
+    kind: "dine_in",
     currency: "USD",
     note: null,
     lines: [

@@ -197,6 +197,13 @@
       "when": 1796549700529,
       "tag": "0027_keen_chimera",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796558175712,
+      "tag": "0028_lumpy_tenebrous",
+      "breakpoints": true
     }
   ]
 }

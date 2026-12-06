@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveCheckout } from "@/features/payments/resolver";
+import { isCardReady, resolveCheckout } from "@/features/payments/resolver";
 
 /**
  * Commit 2 gate table: every "why is there no pay button?" answer in one
@@ -57,6 +57,15 @@ describe("resolveCheckout", () => {
     expect(
       resolveCheckout({ mode: "online", account: ACTIVE, order: { ...ORDER, currency: "USD" } })
     ).toEqual({ mode: "at_venue", reason: "currency_unsupported" });
+  });
+
+  it("reports card readiness before an order exists, for the pickup copy", () => {
+    expect(isCardReady(null)).toBe(false);
+    expect(isCardReady(ACTIVE)).toBe(true);
+    expect(isCardReady({ ...ACTIVE, status: "pending" })).toBe(false);
+    expect(isCardReady({ ...ACTIVE, chargesEnabled: false })).toBe(false);
+    expect(isCardReady({ ...ACTIVE, currency: "USD" })).toBe(false);
+    expect(isCardReady({ ...ACTIVE, currency: null })).toBe(false);
   });
 
   it("refuses unpriced orders and amounts below the card minimum", () => {

@@ -658,8 +658,24 @@ export const order = pgTable(
     menuTitle: text("menu_title").notNull(),
     /** Free-form table label copied from the link: "3", "Patio 2", "Bar". */
     tableLabel: text("table_label").notNull(),
+    /**
+     * How the diner gets the food: `dine_in` (table QR, the default) or
+     * `pickup` (ordered ahead, collected at the counter). Pickup rows keep
+     * `table_label = 'Pickup'` — the column stays not-null, and the label
+     * reads as the collection point on the board. Existing rows are
+     * dine-in.
+     */
+    kind: text("kind", { enum: ["dine_in", "pickup"] })
+      .notNull()
+      .default("dine_in"),
     currency: text("currency"),
     note: text("note"),
+    /** The diner's name; null on rows written before the details step. */
+    dinerName: text("diner_name"),
+    /** The number the café can reach a pickup diner on; null on dine-in rows. */
+    pickupPhone: text("pickup_phone"),
+    /** Ready-email only. Null = no email is ever sent for that order. */
+    pickupEmail: text("pickup_email"),
     status: text("status", { enum: ["new", "preparing", "served", "cancelled"] })
       .notNull()
       .$defaultFn(() => "new" as const),

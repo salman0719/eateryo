@@ -4,9 +4,12 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
+import type { PickupPayment } from "@/lib/db/schema";
 import { DinerThemeProvider } from "@/components/order/diner-theme";
 import { DinerSplash, OrderShell } from "@/components/order/order-menu";
 import { TableLandingBody } from "@/components/order/table-landing";
+import { getPaymentAccount } from "@/features/payments/accounts";
+import { isCardReady } from "@/features/payments/resolver";
 import { isSlug } from "@/features/publishing/slug";
 import { normalizeTableLabel, formatTableLabel } from "@/features/orders/table-links";
 import { getRestaurantBySlug, listLandingMenus } from "@/features/tables/repo";
@@ -156,6 +159,7 @@ async function TableLandingContent({
             tableLabel={tableLabel}
             pickupEnabled={identity.pickupEnabled}
             pickupEstimate={identity.pickupEstimate}
+            pickupPayment={identity.pickupPayment}
             pickupMode={pickupMode}
             resumeToken={resumeToken}
             returnPay={returnPay}
@@ -176,6 +180,7 @@ async function LandingMenus({
   tableLabel,
   pickupEnabled,
   pickupEstimate,
+  pickupPayment,
   pickupMode,
   resumeToken,
   returnPay,
@@ -189,6 +194,7 @@ async function LandingMenus({
   tableLabel: string;
   pickupEnabled: boolean;
   pickupEstimate: string;
+  pickupPayment: PickupPayment;
   pickupMode: "pickup" | null;
   resumeToken: string | null;
   returnPay: "success" | "cancelled" | null;
@@ -197,6 +203,23 @@ async function LandingMenus({
   // Same per-request requirement as above: menu windows are judged at now.
   await connection();
   const { menus, closedMenus } = await listLandingMenus(getDb(), restaurantId, new Date());
+  // Whether this café can take a card at all, so the pickup details step
+  // never promises one it cannot take. Only a pickup visit needs the read;
+  // the resolver still has the last word on amounts, unpriced lines and
+  // currencies when the order is actually placed.
+  const account =
+    pickupMode === "pickup" && pickupEnabled
+      ? await getPaymentAccount(getDb(), restaurantId)
+      : null;
+  const pickupCardReady = isCardReady(
+    account
+      ? {
+          status: account.status,
+          chargesEnabled: account.chargesEnabled,
+          currency: account.defaultCurrency,
+        }
+      : null
+  );
 
   const frame = "rounded-2xl border border-line-200 bg-surface-base";
 
@@ -205,10 +228,16 @@ async function LandingMenus({
       <>
         <div className={`${frame} p-5`}>
           <p className="text-sm font-semibold tracking-wider text-accent-700 uppercase">
-            {restaurantName} · {formatTableLabel(tableLabel)}
+            {restaurantName} · {pickupMode === "pickup" ? "Pickup" : formatTableLabel(tableLabel)}
           </p>
-          <h1 className="mt-1 text-2xl font-bold text-ink-900">Order from your table</h1>
-          <p className="mt-1 text-sm text-ink-600">Ask staff what’s being served right now.</p>
+          <h1 className="mt-1 text-2xl font-bold text-ink-900">
+            {pickupMode === "pickup" ? `Pickup from ${restaurantName}` : "Order from your table"}
+          </h1>
+          <p className="mt-1 text-sm text-ink-600">
+            {pickupMode === "pickup"
+              ? "There is nothing to order for pickup right now — ask staff what’s being served."
+              : "Ask staff what’s being served right now."}
+          </p>
         </div>
         <div className={`${frame} p-8 text-center`}>
           <p className="text-lg font-semibold text-ink-900">Nothing being served right now</p>
@@ -237,6 +266,8 @@ async function LandingMenus({
       closedMenus={closedMenus}
       pickupEnabled={pickupEnabled}
       pickupEstimate={pickupEstimate}
+      pickupPayment={pickupPayment}
+      pickupCardReady={pickupCardReady}
       pickupMode={pickupMode}
       resumeToken={resumeToken}
       returnPay={returnPay}

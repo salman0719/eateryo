@@ -25,8 +25,14 @@ import { getRestaurantBySlug } from "@/features/tables/repo";
 import { menuDocumentSchema, type MenuDocument, type MenuItem } from "@/features/menu/schema";
 
 import { getPaymentAccount } from "@/features/payments/accounts";
-import { resolveCheckout } from "@/features/payments/resolver";
+import { resolveCheckout, type PaymentMode } from "@/features/payments/resolver";
 import {
+  normalizePickupContact,
+  pickupContactProblem,
+  type PickupContact,
+} from "@/features/pickup/details";
+import {
+  PICKUP_COLLECTION_LABEL,
   canTransitionOrderStatus,
   orderSchema,
   orderStatusSchema,
@@ -57,6 +63,7 @@ export type OrderRepoErrorCode =
   | "invalid"
   | "stale"
   | "menu_not_live"
+  | "pickup_disabled"
   | "unknown_item"
   | "item_unavailable"
   | "rate_limited";
@@ -126,6 +133,35 @@ export interface PlaceTableOrderInput {
   now?: Date;
 }
 
+/**
+ * Place a pickup order (slice 2) from `?mode=pickup`: the same
+ * snapshot-priced ticket as a table order, with the café's pickup contract.
+ *
+ * - The café must have pickup switched on (`pickup_disabled` otherwise), so
+ *   a link kept from a café that turned pickup off cannot order.
+ * - The diner's name and phone are required, the ready-email optional; the
+ *   row records `kind = 'pickup'` and reads `Pickup` as its collection
+ *   point (the table column stays not-null).
+ * - The card decision follows the owner's pickup payment preference, not
+ *   the table setting: `online` hides the ticket until paid, `counter`
+ *   shows it at once, `choice` uses the diner's per-order pick. Every card
+ *   path still runs through `resolveCheckout`, so a café that cannot take
+ *   cards falls back to the counter instead of promising one.
+ */
+export interface PlacePickupOrderInput {
+  /** Public restaurant slug the pickup link names. */
+  restaurantSlug: string;
+  note?: string | null;
+  /** Normalized name + phone (required) and email (optional). */
+  contact: PickupContact;
+  /** The diner's per-order pick; only read when the owner chose `choice`. */
+  payOnline?: boolean;
+  /** Every line names the menu it comes from, like the table path. */
+  lines: TableOrderLineRequest[];
+  /** Test clock, as on the table path. */
+  now?: Date;
+}
+
 export interface StaffOrderQuery {
   /** Return only orders changed after this ISO timestamp (incremental poll). */
   since?: string | null;
@@ -180,8 +216,12 @@ function toOrder(
     menuId: row.menuId,
     menuTitle: row.menuTitle,
     tableLabel: row.tableLabel,
+    kind: row.kind,
     currency: row.currency,
     note: row.note,
+    dinerName: row.dinerName,
+    pickupPhone: row.pickupPhone,
+    pickupEmail: row.pickupEmail,
     lines: lines.map((line) => ({
       menuItemId: line.menuItemId,
       name: line.name,
@@ -449,12 +489,18 @@ async function onlinePaymentIntent(
   db: TenancyDb,
   restaurantId: string,
   currency: string | null,
-  totalCents: number | null
+  totalCents: number | null,
+  /**
+   * Which payment path the caller wants: the café's table setting by
+   * default, or the owner's pickup preference. The resolver still decides
+   * whether a card can actually be taken.
+   */
+  modeOverride?: PaymentMode
 ): Promise<boolean> {
   try {
     const account = await getPaymentAccount(db, restaurantId);
     const decision = resolveCheckout({
-      mode: account?.mode ?? "at_venue",
+      mode: modeOverride ?? account?.mode ?? "at_venue",
       account: account
         ? {
             status: account.status,
@@ -467,6 +513,32 @@ async function onlinePaymentIntent(
     return decision.mode === "online";
   } catch {
     return false;
+  }
+}
+
+/**
+ * Write an order row and its lines, then compensate if any part fails: the
+ * Neon HTTP driver has no interactive transactions, so a half-written
+ * ticket must never reach the board (or be collected at the counter).
+ * Every placement path (single menu, table, pickup) goes through here.
+ */
+async function insertTicket(
+  db: TenancyDb,
+  values: typeof orderTable.$inferInsert,
+  lines: readonly (ResolvedLine & { menuId: string | null; menuTitle: string | null })[]
+): Promise<Order> {
+  const inserted = await db.insert(orderTable).values(values).returning();
+  const row = inserted[0];
+  if (!row) throw new Error("order creation did not produce a row");
+  try {
+    const written = await insertLinesWithOptions(db, row.id, [...lines]);
+    return toOrder(row, written.lines, written.options);
+  } catch (error) {
+    await db
+      .delete(orderTable)
+      .where(eq(orderTable.id, row.id))
+      .catch(() => undefined);
+    throw error;
   }
 }
 
@@ -498,13 +570,14 @@ export async function placeOrderFromSlug(db: TenancyDb, input: PlaceOrderInput):
 
   const now = input.now ?? new Date();
   const needsCard = await onlinePaymentIntent(db, page.restaurantId, doc.currency, totalCents);
-  const inserted = await db
-    .insert(orderTable)
-    .values({
+  return insertTicket(
+    db,
+    {
       restaurantId: page.restaurantId,
       menuId: page.menuId,
       menuTitle: doc.title,
       tableLabel,
+      kind: "dine_in",
       currency: doc.currency,
       note,
       status: "new",
@@ -512,24 +585,9 @@ export async function placeOrderFromSlug(db: TenancyDb, input: PlaceOrderInput):
       ...(needsCard ? { paymentProvider: "stripe" } : {}),
       createdAt: now,
       updatedAt: now,
-    })
-    .returning();
-
-  const row = inserted[0];
-  if (!row) throw new Error("order creation did not produce a row");
-
-  try {
-    const inserted = await insertLinesWithOptions(db, row.id, lines);
-    return toOrder(row, inserted.lines, inserted.options);
-  } catch (error) {
-    // The Neon HTTP driver has no interactive transactions: compensate so a
-    // half-written order can never appear on the board.
-    await db
-      .delete(orderTable)
-      .where(eq(orderTable.id, row.id))
-      .catch(() => undefined);
-    throw error;
-  }
+    },
+    lines
+  );
 }
 
 /**
@@ -555,13 +613,61 @@ export async function placeTableOrder(db: TenancyDb, input: PlaceTableOrderInput
   }
 
   const now = input.now ?? new Date();
+  const ticket = await resolveTicketLines(db, input.restaurantSlug, input.lines, now);
+  const totalCents = ticketTotalCents(ticket.lines);
+  const needsCard = await onlinePaymentIntent(db, restaurant.id, ticket.currency, totalCents);
+  return insertTicket(
+    db,
+    {
+      restaurantId: restaurant.id,
+      menuId: null,
+      menuTitle: ticket.title ?? restaurant.name,
+      tableLabel,
+      kind: "dine_in",
+      currency: ticket.currency,
+      note,
+      status: "new",
+      totalCents,
+      ...(needsCard ? { paymentProvider: "stripe" } : {}),
+      createdAt: now,
+      updatedAt: now,
+    },
+    ticket.lines
+  );
+}
+
+interface ResolvedTicketLine extends ResolvedLine {
+  menuId: string | null;
+  menuTitle: string | null;
+}
+
+interface ResolvedTicket {
+  lines: ResolvedTicketLine[];
+  /** The distinct menu titles, joined; null when no menu was resolved. */
+  title: string | null;
+  /** One currency when every menu agrees, else null (honest). */
+  currency: string | null;
+}
+
+/**
+ * Resolve every line against the published snapshot of the menu it names.
+ * Shared by the table and pickup paths, so both refuse a closed, unpublished
+ * or foreign menu with the same answer, and both keep the snapshot's names
+ * and prices rather than the diner's.
+ */
+async function resolveTicketLines(
+  db: TenancyDb,
+  restaurantSlug: string,
+  requests: readonly TableOrderLineRequest[],
+  now: Date
+): Promise<ResolvedTicket> {
   const pages = new Map<string, PublishedMenuPage>();
-  for (const request of input.lines) {
+  for (const request of requests) {
     if (!pages.has(request.menuSlug)) {
       // Resolved inside this restaurant only: a menu slug that names
       // another café's menu answers exactly like an unpublished one, so the
       // slug gives away nothing about other tenants.
-      const page = await getPublishedMenuByPath(db, input.restaurantSlug, request.menuSlug);
+      const page = await getPublishedMenuByPath(db, restaurantSlug, request.menuSlug);
       if (!page) {
         throw new OrderRepoError("menu_not_live", "One of these menus is no longer published.");
       }
@@ -578,7 +684,7 @@ export async function placeTableOrder(db: TenancyDb, input: PlaceTableOrderInput
     snapshots.set(page.menuId, { items: collectItems(doc), title: doc.title });
   }
 
-  const lines = input.lines.map((request) => {
+  const lines = requests.map((request) => {
     const page = pages.get(request.menuSlug);
     if (!page) throw new Error(`unresolved menu slug ${request.menuSlug}`);
     const snapshot = snapshots.get(page.menuId);
@@ -590,48 +696,97 @@ export async function placeTableOrder(db: TenancyDb, input: PlaceTableOrderInput
     };
   });
 
-  const totalCents = lines.some((line) => line.unitPriceCents === null)
-    ? null
-    : lines.reduce((sum, line) => sum + (line.unitPriceCents ?? 0) * line.quantity, 0);
-
   const titles: string[] = [];
   for (const page of pages.values()) {
     const title = snapshots.get(page.menuId)?.title ?? "";
     if (title && !titles.includes(title)) titles.push(title);
   }
 
-  const ticketCurrency = orderCurrency([...pages.values()].map((page) => page.doc));
-  const needsCard = await onlinePaymentIntent(db, restaurant.id, ticketCurrency, totalCents);
-  const inserted = await db
-    .insert(orderTable)
-    .values({
+  return {
+    lines,
+    title: titles.length > 0 ? titles.join(" + ") : null,
+    currency: orderCurrency([...pages.values()].map((page) => page.doc)),
+  };
+}
+
+/** Server-computed ticket cents; null as soon as any line is unpriced. */
+function ticketTotalCents(lines: readonly ResolvedLine[]): number | null {
+  if (lines.some((line) => line.unitPriceCents === null)) return null;
+  return lines.reduce((sum, line) => sum + (line.unitPriceCents ?? 0) * line.quantity, 0);
+}
+
+/**
+ * Place a pickup order (slice 2) from `?mode=pickup`: the same
+ * snapshot-priced ticket as a table order, with the café's pickup contract.
+ *
+ * - The café must have pickup switched on (`pickup_disabled` otherwise), so
+ *   a link kept from a café that turned pickup off cannot order.
+ * - The diner's name and phone are required, the ready-email optional; the
+ *   row records `kind = 'pickup'` and reads `Pickup` as its collection
+ *   point (the table column stays not-null).
+ * - The card decision follows the owner's pickup payment preference, not
+ *   the table setting: `online` hides the ticket until paid, `counter`
+ *   shows it at once, `choice` uses the diner's per-order pick. Every card
+ *   path still runs through `resolveCheckout`, so a café that cannot take
+ *   cards falls back to the counter instead of promising one.
+ */
+export async function placePickupOrder(
+  db: TenancyDb,
+  input: PlacePickupOrderInput
+): Promise<Order> {
+  const { note } = validateOrderEnvelope(PICKUP_COLLECTION_LABEL, input.note, input.lines.length);
+  const restaurant = await getRestaurantBySlug(db, input.restaurantSlug);
+  if (!restaurant) {
+    throw new OrderRepoError("menu_not_live", "This restaurant link is not live.");
+  }
+  if (!restaurant.pickupEnabled) {
+    throw new OrderRepoError("pickup_disabled", "This café is not taking pickup orders right now.");
+  }
+  const contact = normalizePickupContact(input.contact);
+  const problem = pickupContactProblem(contact);
+  if (problem) throw new OrderRepoError("invalid", problem.message);
+
+  const now = input.now ?? new Date();
+  const ticket = await resolveTicketLines(db, input.restaurantSlug, input.lines, now);
+  const totalCents = ticketTotalCents(ticket.lines);
+
+  const intentMode: PaymentMode =
+    restaurant.pickupPayment === "online"
+      ? "online"
+      : restaurant.pickupPayment === "counter"
+        ? "at_venue"
+        : input.payOnline
+          ? "online"
+          : "at_venue";
+  const needsCard = await onlinePaymentIntent(
+    db,
+    restaurant.id,
+    ticket.currency,
+    totalCents,
+    intentMode
+  );
+
+  return insertTicket(
+    db,
+    {
       restaurantId: restaurant.id,
       menuId: null,
-      menuTitle: titles.length > 0 ? titles.join(" + ") : restaurant.name,
-      tableLabel,
-      currency: ticketCurrency,
+      menuTitle: ticket.title ?? restaurant.name,
+      tableLabel: PICKUP_COLLECTION_LABEL,
+      kind: "pickup",
+      currency: ticket.currency,
       note,
+      dinerName: contact.name,
+      pickupPhone: contact.phone,
+      pickupEmail: contact.email,
       status: "new",
       totalCents,
       ...(needsCard ? { paymentProvider: "stripe" } : {}),
       createdAt: now,
       updatedAt: now,
-    })
-    .returning();
-
-  const row = inserted[0];
-  if (!row) throw new Error("order creation did not produce a row");
-
-  try {
-    const inserted = await insertLinesWithOptions(db, row.id, lines);
-    return toOrder(row, inserted.lines, inserted.options);
-  } catch (error) {
-    await db
-      .delete(orderTable)
-      .where(eq(orderTable.id, row.id))
-      .catch(() => undefined);
-    throw error;
-  }
+    },
+    ticket.lines
+  );
 }
 
 /** One currency for the ticket when every menu agrees, else null (honest). */
@@ -1189,5 +1344,9 @@ export async function getOrderByTrackingToken(
     return null;
   }
   const { lines, options } = await linesWithOptions(db, [found.order.id]);
-  return toOrder(found.order, lines.get(found.order.id) ?? [], options);
+  const order = toOrder(found.order, lines.get(found.order.id) ?? [], options);
+  // The tracking link is shareable by design ("anyone with this link can
+  // see this order"), so the public read never carries the diner's phone
+  // or ready-email. Staff reads keep both.
+  return { ...order, pickupPhone: null, pickupEmail: null };
 }

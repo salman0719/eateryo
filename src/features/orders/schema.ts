@@ -22,6 +22,23 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const orderStatusSchema = z.enum(ORDER_STATUSES);
 
 /**
+ * How the diner gets the food: at the table they scanned, or from the
+ * counter after ordering ahead. One enum for the row, the wire, and the UI.
+ */
+export const ORDER_KINDS = ["dine_in", "pickup"] as const;
+
+export type OrderKind = (typeof ORDER_KINDS)[number];
+
+export const orderKindSchema = z.enum(ORDER_KINDS);
+
+/**
+ * The collection point a pickup order records in `table_label`. The column
+ * stays not-null for table orders, so pickup rows name where the food is
+ * collected instead of inventing a table number.
+ */
+export const PICKUP_COLLECTION_LABEL = "Pickup";
+
+/**
  * One picked add-on, as snapshotted at order time. The names are what the
  * kitchen reads; `priceDelta` is the server-resolved extra (null when the
  * menu showed none), so history survives renames and reprices.
@@ -67,8 +84,16 @@ export const orderSchema = z.object({
   menuTitle: z.string().min(1),
   /** Free-form table label: "3", "Patio 2", "Bar". */
   tableLabel: z.string().min(1),
+  /** Collections point. Absent payloads (older clients) read as dine-in. */
+  kind: orderKindSchema.default("dine_in"),
   currency: z.string().min(1).nullable(),
   note: z.string().nullable(),
+  /** The diner's name; absent on orders written before the details step. */
+  dinerName: z.string().min(1).nullable().optional(),
+  /** The number the café reaches a pickup diner on; null on dine-in rows. */
+  pickupPhone: z.string().min(1).nullable().optional(),
+  /** Ready-email only; null = no email is ever sent for that order. */
+  pickupEmail: z.string().min(1).nullable().optional(),
   lines: z.array(orderLineSchema).min(1),
   status: orderStatusSchema,
   createdAt: z.string().min(1),

@@ -50,14 +50,23 @@ const errorEnvelope = z.object({
 export interface PlaceOrderRequest {
   /** Single-menu path: the menu's own address segment. Omit on the table path. */
   slug?: string;
+  /** `pickup` posts a café pickup ticket; absent reads as a table order. */
+  kind?: "pickup";
   /**
    * The restaurant's public slug. Required on both paths: alongside `slug`
    * on the single-menu path so the server resolves the menu inside that
    * café, and on its own on the table path (where every line names its menu).
    */
   restaurantSlug: string;
-  tableLabel: string;
+  /** Required on the table paths; a pickup order has no table. */
+  tableLabel?: string;
   note: string | null;
+  /** Pickup details (slice 2): name + phone required, email optional. */
+  dinerName?: string;
+  pickupPhone?: string;
+  pickupEmail?: string | null;
+  /** The diner's pick when the owner lets them choose how to pay. */
+  payOnline?: boolean;
   lines: {
     menuSlug?: string;
     menuItemId: string;
@@ -80,6 +89,7 @@ function mapErrorCode(code: string, status: number): SyncErrorCode {
       return "not_found";
     case "order_stale":
     case "already_paid":
+    case "pickup_disabled":
       return "conflict";
     case "order_expired":
       return "invalid";

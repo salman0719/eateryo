@@ -102,6 +102,18 @@ export function resolveCheckout(input: {
   return { mode: "online", reason: "ready" };
 }
 
+/**
+ * Can this café take a card at all? The pickup details step asks before any
+ * order exists, so it cannot run `resolveCheckout` (no total yet); this is
+ * the same account readiness plus the AUD-only currency rule. Amount and
+ * unpriced-line checks still need the ticket and stay in the resolver.
+ */
+export function isCardReady(account: CheckoutAccount | null): boolean {
+  if (!account) return false;
+  if (account.status !== "active" || !account.chargesEnabled) return false;
+  return isCardCurrencySupported(account.currency);
+}
+
 /** Diner-facing sentence for a forced counter fallback. */
 export function fallbackCopy(reason: PayReason): string {
   switch (reason) {

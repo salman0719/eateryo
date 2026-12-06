@@ -80,6 +80,7 @@ describe("order alerts", () => {
         menuId: "menu-1",
         menuTitle: "Bistro Four",
         tableLabel: "4",
+        kind: "dine_in",
         currency: "USD",
         note: "Allergy: nuts",
         lines: [
@@ -192,6 +193,7 @@ describe("order alerts", () => {
         menuId: "menu-1",
         menuTitle: "Cafe Alerts",
         tableLabel: "4",
+        kind: "dine_in",
         currency: "USD",
         note: null,
         lines: [
