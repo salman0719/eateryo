@@ -214,7 +214,18 @@ export function ShellFrame({
             <BrandBar
               signedIn={signedIn}
               sessionPending={sessionPending}
+              email={signedIn ? email : null}
               className={showColumn ? "sm:hidden" : undefined}
+              // The chip opens the sheet that names the account and ends the
+              // session — the same destinations the More tab reaches. No
+              // sheet, no control: the chip stays an indicator then.
+              onAccount={
+                phone.moreRows.length > 0 || phone.canGetStarted
+                  ? () => {
+                      if (!phone.moreOpen) phone.onToggleMore();
+                    }
+                  : undefined
+              }
               // The editor's save state takes the row's empty right-hand side
               // on a phone; `sm:hidden` keeps it from ever doubling the copy
               // the tab strip shows from `sm` up.

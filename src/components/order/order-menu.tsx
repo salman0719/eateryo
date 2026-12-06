@@ -1128,6 +1128,9 @@ export function OrderMenuSection({
                       </span>
                     )}
                   </p>
+                  {item.description && (
+                    <DishDescription name={item.name} description={item.description} />
+                  )}
                   {item.options.length > 0 && <CustomizableHint item={item} />}
                   {renderDietChips(view.dietaryLabels)}
                   {renderVariantPicker(item, view.variantName)}

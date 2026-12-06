@@ -654,7 +654,12 @@ export function AppShell() {
    */
   function publishWizardStop(
     doc: MenuDocument,
-    options: { onBack: () => void; backLabel: string; showJourney: boolean }
+    options: {
+      onBack: () => void;
+      backLabel: string;
+      showJourney: boolean;
+      onSkip: () => void;
+    }
   ) {
     return (
       <PublishWizard
@@ -669,6 +674,7 @@ export function AppShell() {
         onBack={options.onBack}
         onOpenTables={() => navigate({ screen: "tables" })}
         onOpenEditor={() => navigate({ screen: "editor", menuId: doc.id, mode: "edit" })}
+        onSkip={options.onSkip}
         showJourney={options.showJourney}
         backLabel={options.backLabel}
       />
@@ -1044,6 +1050,30 @@ export function AppShell() {
     reportLibraryError,
   ]);
 
+  /**
+   * A finished capture publish stays on its success screen until the owner
+   * leaves: navigating away drops the finished wizard, so coming back to
+   * Capture starts fresh instead of resurrecting the old success. A publish
+   * form whose review is still intact is left alone — leaving mid-form keeps
+   * the draft. Skip already clears through `handleClearCapture`, so this is
+   * a no-op for it.
+   */
+  useEffect(() => {
+    if (
+      route.screen !== "capture" &&
+      publishDraft !== null &&
+      result === null &&
+      pages.length === 0
+    ) {
+      // Deferred like the sign-out cleanup below: an effect must not set
+      // state synchronously while rendering the frame that decided it.
+      void Promise.resolve().then(() => {
+        setPublishDraft(null);
+        setCaptureView("capture");
+      });
+    }
+  }, [route.screen, publishDraft, result, pages.length]);
+
   useEffect(() => {
     const wasSignedIn = wasSignedInRef.current;
     wasSignedInRef.current = signedIn;
@@ -1390,6 +1420,8 @@ export function AppShell() {
                   onBack: () => navigate({ screen: "editor", menuId: routedDoc.id, mode: "edit" }),
                   backLabel: "← Back to editing",
                   showJourney: true,
+                  // No draft to file here — skipping is the same screen back.
+                  onSkip: () => navigate({ screen: "editor", menuId: routedDoc.id, mode: "edit" }),
                 })
               ) : (
                 <MenuEditor
@@ -1526,6 +1558,13 @@ export function AppShell() {
                   onBack: () => setCaptureView("review"),
                   backLabel: "← Back to review",
                   showJourney: false,
+                  // The draft is saved and open: drop the capture flow and
+                  // land in its editor, where publishing waits for later.
+                  onSkip: () => {
+                    const menuId = publishDraft.id;
+                    handleClearCapture();
+                    navigate({ screen: "editor", menuId, mode: "edit" });
+                  },
                 })
               : null
           }
