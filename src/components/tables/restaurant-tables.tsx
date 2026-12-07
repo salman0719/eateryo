@@ -1,5 +1,6 @@
 "use client";
 
+import { ShareLinks } from "@/components/tables/share-links";
 import { TableQrPanel } from "@/components/tables/table-qr-panel";
 import { GuidanceCard } from "@/components/ui/guidance-card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -88,13 +89,16 @@ export function RestaurantTables() {
       )}
 
       {signedIn && active && (
-        <TableQrPanel
-          key={active.restaurantId}
-          context="restaurant"
-          restaurantId={active.restaurantId}
-          restaurantName={active.name}
-          isOwner={workspace.can("tables.link")}
-        />
+        <>
+          <ShareLinks restaurantId={active.restaurantId} restaurantName={active.name} />
+          <TableQrPanel
+            key={active.restaurantId}
+            context="restaurant"
+            restaurantId={active.restaurantId}
+            restaurantName={active.name}
+            isOwner={workspace.can("tables.link")}
+          />
+        </>
       )}
     </div>
   );
