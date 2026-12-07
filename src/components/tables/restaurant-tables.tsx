@@ -8,7 +8,7 @@ import { useWorkspace } from "@/features/tenancy/workspace-context";
 /**
  * Restaurant-level table cards.
  *
- * A table code encodes the restaurant link (`/r/<slug>/t/<label>`), so the
+ * A table code encodes the café origin + `?mode=table&table=<label>`, so the
  * cards belong to the restaurant, not to whichever menu was open when they
  * were printed. The panel therefore lives here, next to Orders: every member
  * (owner or staff) can print, while only an owner sees the claim action.

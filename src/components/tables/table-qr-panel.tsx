@@ -4,7 +4,7 @@
  * Printable table cards for one restaurant.
  *
  * One QR code per table, not per menu: when the restaurant has claimed its
- * `/r/<slug>` link, every code encodes `{origin}/r/<slug>/t/<label>` — the
+ * `/r/<slug>` link, every code encodes the café origin + `?mode=table&table=<label>` — the
  * table landing that shows every currently-open menu, so a scanned code
  * works on any phone. The panel has two homes: the
  * restaurant-level Tables tab (`context="restaurant"`, the canonical one)
@@ -37,7 +37,7 @@ import {
   MAX_TABLES,
   normalizeTableLabel,
   publicTableOrderUrl,
-  restaurantTableUrl,
+  cafeTableUrl,
   sanitizeTableLabels,
   tableOrderUrl,
 } from "@/features/orders/table-links";
@@ -51,7 +51,7 @@ const CUSTOM_FLAG_KEY = "table-qr-custom";
 /**
  * Kill switch for per-menu table codes from the menu editor's Table QR view.
  * The direction is one code per table scoped to the restaurant
- * (`/r/<slug>/t/<label>`, printed from the Tables tab), so the per-menu
+ * (café origin + `?mode=table&table=<label>`, printed from the Tables tab), so the per-menu
  * codes (`/order?menu=…` and `/r/…/m/…/order`) are disabled for now. Nothing
  * is removed: flip this back to `true` to re-enable the menu-page codes.
  */
@@ -170,7 +170,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
   const visibleCodes = focusedLabel ? codes.filter((code) => code.label === focusedLabel) : codes;
 
   // Resolve the restaurant link. The Tables tab is handed the restaurant id;
-  // a menu editor walks menu → restaurant → `/r/<slug>`. Anything the menu
+  // a menu editor walks menu → restaurant → the café link. Anything the menu
   // context cannot resolve keeps the older per-menu codes (the `legacy`
   // path) so printing never dead-ends offline.
   useEffect(() => {
@@ -272,7 +272,12 @@ export function TableQrPanel(props: TableQrPanelProps) {
         // restaurant link encodes cards from a menu page. The per-menu
         // branches stay so the flow can be re-enabled.
         const url = tableSlug
-          ? restaurantTableUrl(origin, tableSlug, label)
+          ? cafeTableUrl(
+              origin,
+              tableSlug,
+              label,
+              process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
+            )
           : ENABLE_MENU_QR_LINKS && publicSlug && publicRestaurantSlug
             ? publicTableOrderUrl(origin, publicRestaurantSlug, publicSlug, label)
             : ENABLE_MENU_QR_LINKS && menuId
@@ -407,8 +412,9 @@ export function TableQrPanel(props: TableQrPanelProps) {
           </p>
           <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-ink-600">
             Table cards point at your restaurant link —{" "}
-            <code className="rounded bg-surface-base px-1.5 py-0.5">/r/…/t/3</code> — where diners
-            see every menu that is open right now. Claim it once, then print the cards below.
+            <code className="rounded bg-surface-base px-1.5 py-0.5">?mode=table&table=3</code> —
+            where diners see every menu that is open right now. Claim it once, then print the cards
+            below.
           </p>
           {linkState.isOwner && canManage ? (
             <>

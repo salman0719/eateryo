@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * The table landing screen: `/r/<restaurant>/t/<table>`.
+ * The table landing screen: `/r/<restaurant>/t/<table>` (legacy path) or the
+ * slice-5 subdomain entry `/s/<slug>` + `?mode=`/`?table=` (same body).
  *
  * It owns the one piece of state that moves the page on — the order just sent
  * — because the confirmation is a different screen, not a section of the
@@ -59,6 +60,11 @@ export interface TableLandingProps {
   /** Stripe return state (`?pay=success&session_id=…`), also server-read. */
   returnPay: "success" | "cancelled" | null;
   returnSessionId: string | null;
+  /**
+   * Way back to dine-in, for entries that are not the `/r/` path (slice 5:
+   * a relative `?mode=table…` link). Defaults to the `/r/` table address.
+   */
+  dineInHref?: string | null;
 }
 
 /**
@@ -85,6 +91,7 @@ export function TableLandingBody({
   resumeToken,
   returnPay,
   returnSessionId,
+  dineInHref: dineInHrefOverride = null,
 }: TableLandingProps) {
   const [placed, setPlaced] = useState<PlacedOrder | null>(null);
   const [resolving, setResolving] = useState(resumeToken !== null);
@@ -201,7 +208,9 @@ export function TableLandingBody({
   // table flow uses, sent as a pickup ticket. A paused café keeps the
   // paused card, and both keep the way back to the scanned table.
   if (pickupMode === "pickup") {
-    const dineInHref = `/r/${encodeURIComponent(restaurantSlug)}/t/${encodeURIComponent(tableLabel)}`;
+    const dineInHref =
+      dineInHrefOverride ??
+      `/r/${encodeURIComponent(restaurantSlug)}/t/${encodeURIComponent(tableLabel)}`;
     if (!pickupEnabled) {
       return (
         <div className={`${frame} p-8 text-center`}>
