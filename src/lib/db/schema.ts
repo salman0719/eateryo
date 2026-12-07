@@ -833,6 +833,31 @@ export const orderEmailLog = pgTable(
 );
 
 /**
+ * Pickup ready-email receipts (pickup slice 4): one row per pickup order
+ * emailed to the diner when the kitchen marks it served ("Ready"). The
+ * unique order id makes sends idempotent — a retried Serve tap or a
+ * repeated PATCH never double-emails. Null-email orders never reach this
+ * table: no send attempt means no row, no error.
+ */
+export const pickupReadyEmailLog = pgTable(
+  "pickup_ready_email_log",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurant.id, { onDelete: "cascade" }),
+    orderId: text("order_id").notNull(),
+    email: text("email").notNull(),
+    sentAt: createdAt(),
+  },
+  (t) => ({
+    orderUnique: uniqueIndex("pickup_ready_email_log_order_unique").on(t.orderId),
+  })
+);
+
+/**
  * One extraction, recorded for the free-launch cost brake.
  *
  * `user_id` is null for the anonymous local-first flow, which is instead
@@ -1007,6 +1032,7 @@ export const schema = {
   orderTracking,
   orderRateLimit,
   orderEmailLog,
+  pickupReadyEmailLog,
   restaurantPaymentAccount,
   stripeEvent,
   extractionUsage,

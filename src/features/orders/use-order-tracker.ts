@@ -64,13 +64,13 @@ export function pickupTrackerCopy(status: Order["status"]): string {
 }
 
 /**
- * The progress footnote with its email / no-email branches. The ready-email
- * ships in slice 4, so the email branch says where things stand today
- * instead of promising a send: slice 4 flips that one sentence.
+ * The progress footnote with its email / no-email branches. The email
+ * branch promises the ready-email the Serve tap sends (slice 4); the
+ * no-email branch keeps the watch-the-counter expectation.
  */
 export function pickupProgressNote(hasEmail: boolean): string {
   return hasEmail
-    ? "Keep this page open — collect when this ticket shows Ready. Ready-emails aren't sent yet, but we have your address on the order."
+    ? "Keep this page open — collect when this ticket shows Ready. We'll also email you when it's ready."
     : "No email given — keep this page open and collect when this ticket shows Ready.";
 }
 

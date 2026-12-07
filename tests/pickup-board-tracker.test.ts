@@ -11,6 +11,7 @@ import {
 } from "../src/components/order/order-tracker";
 import { pickupStatusLabel, type Order, type OrderStatus } from "../src/features/orders/schema";
 import { pickupProgressNote, pickupTrackerCopy } from "../src/features/orders/use-order-tracker";
+import { pickupReceiptNote } from "../src/components/order/table-landing";
 
 /**
  * Slice 3 — board + tracker: pickup tickets read Pickup (badge) with the
@@ -112,12 +113,17 @@ describe("pickup status words", () => {
   });
 
   it("branches the progress note on whether the diner left an email", () => {
-    expect(pickupProgressNote(true)).toContain("Ready-emails aren't sent yet");
-    expect(pickupProgressNote(true)).toContain("your address on the order");
+    // The email branch promises the ready-email the Serve tap sends.
+    expect(pickupProgressNote(true)).toMatch(/we'll also email you when it's ready/i);
     expect(pickupProgressNote(false)).toContain("No email given");
-    // Neither branch promises a send that slice 4 has not built yet.
-    expect(pickupProgressNote(true)).not.toMatch(/we('ll| will) email/i);
+    // The no-email branch keeps the watch-the-counter expectation.
     expect(pickupProgressNote(false)).not.toMatch(/we('ll| will) email/i);
+  });
+
+  it("promises the ready-email on the receipt only when the diner left one", () => {
+    expect(pickupReceiptNote(true)).toMatch(/we'll email you when it's ready/i);
+    expect(pickupReceiptNote(false)).toContain("Watch the counter");
+    expect(pickupReceiptNote(false)).not.toMatch(/email/i);
   });
 });
 
@@ -188,7 +194,7 @@ describe("diner pickup tracker", () => {
 
   it("names the email branch when the diner left one", () => {
     const html = renderTracker(pickupOrder({ pickupEmail: "pat@cafe.test", pickupEmailSet: true }));
-    expect(html).toContain("your address on the order");
+    expect(html).toContain("email you when it");
     expect(html).not.toContain("No email given");
   });
 

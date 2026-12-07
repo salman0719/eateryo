@@ -1186,6 +1186,28 @@ export async function getOrderForStaff(
 }
 
 /**
+ * The restaurant that owns an order, for staff members only. Used by the
+ * pickup ready-email hook so the Serve tap can address the diner mail
+ * without a second tenant probe: a foreign id reads as null, never as
+ * forbidden, mirroring the staff order reads above.
+ */
+export async function getOrderRestaurantForStaff(
+  db: TenancyDb,
+  userId: string,
+  orderId: string
+): Promise<{ restaurantId: string; restaurantName: string } | null> {
+  const rows = await db
+    .select({ id: restaurantTable.id, name: restaurantTable.name })
+    .from(orderTable)
+    .innerJoin(restaurantTable, eq(restaurantTable.id, orderTable.restaurantId))
+    .innerJoin(restaurantMembership, eq(restaurantMembership.restaurantId, orderTable.restaurantId))
+    .where(and(eq(orderTable.id, orderId), eq(restaurantMembership.userId, userId)))
+    .limit(1);
+  const row = rows[0];
+  return row ? { restaurantId: row.id, restaurantName: row.name } : null;
+}
+
+/**
  * Move an order forward (or cancel it). `expectedUpdatedAt` makes the write
  * conditional: two devices updating the same order converge through a
  * `stale` result rather than the later write silently winning.

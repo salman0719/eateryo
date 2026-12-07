@@ -165,7 +165,7 @@ export function TableLandingBody({
         restaurantName={restaurantName}
         footnote={
           isPickup
-            ? PICKUP_RECEIPT_NOTE
+            ? pickupReceiptNote(placed.order.pickupEmailSet ?? false)
             : needsCard
               ? "Complete payment below — the kitchen starts your order once payment goes through."
               : "The kitchen sees this on their board right away. The total is confirmed when your order is prepared."
@@ -338,9 +338,12 @@ export function TableLandingBody({
 
 /**
  * What the pickup receipt says after sending. It names the collection point
- * and says plainly that no ready-email is sent yet (that ships in slice 4),
- * so the diner knows to watch the counter. It never repeats the phone or
- * email back onto a shareable screen.
+ * and branches on the ready-email: the Serve tap emails diners who left an
+ * address (slice 4), while no-email diners watch the counter. It never
+ * repeats the phone or email back onto a shareable screen.
  */
-const PICKUP_RECEIPT_NOTE =
-  "Collect at the counter. Ready-emails are not sent yet — watch the counter and staff will hand it over.";
+export function pickupReceiptNote(hasEmail: boolean): string {
+  return hasEmail
+    ? "Collect at the counter. We'll email you when it's ready — keep this ticket open too."
+    : "Collect at the counter. Watch the counter and staff will hand it over.";
+}
