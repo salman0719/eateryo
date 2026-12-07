@@ -2,7 +2,7 @@
  * Shared diner-facing pieces of the table ordering screen: the page frame,
  * the cover header, the search field, the category rail + scroll-spy, the
  * add-to-order menu list, and total formatting. Used by the live table
- * landing (`/r/<restaurant>/t/<table>`) and the owner preview
+ * landing (the café entry `?mode=table&table=<label>`) and the owner preview
  * (`OrderPagePreview`, a draft single menu with ordering off) so a diner
  * sees the same menu whichever path the café uses.
  *

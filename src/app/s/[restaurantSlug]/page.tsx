@@ -19,11 +19,11 @@ import { getDb } from "@/lib/db";
  * café); the same path serves local dev directly. Branches mirror the
  * scope-lock URL contract: no params → chooser, `?mode=pickup` → pickup
  * details, `?mode=table` → table pick, `?mode=table&table=N` → table flow.
- * Leaf states reuse `TableLandingBody` (the `/r/` body), with the dine-in way
- * back pointed at the relative `?mode=table…` link instead of `/r/`.
+ * Leaf states reuse `TableLandingBody`, with the dine-in way back pointed
+ * at the relative `?mode=table…` link.
  *
  * No account, no cookie: a stranger's phone sees exactly the open menus.
- * Unknown slugs 404 like the `/r/` entry.
+ * Unknown slugs 404.
  */
 
 const loadIdentity = cache(async (restaurantSlug: string) => {

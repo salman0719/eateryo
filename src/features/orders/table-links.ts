@@ -85,17 +85,10 @@ export function tableOrderUrl(origin: string, menuId: string, tableLabel: string
 }
 
 /**
- * Multi-menu table landing: one QR per table resolves to the
- * restaurant, and the diner sees every currently-open menu there. The table
- * label is path-encoded so names like "Patio 2" survive the QR payload.
- *
- * Legacy shape (slice 5 mints no new ones): the subdomain diner entry below
- * is the canonical pattern — the subdomain carries the restaurant, so table
- * links are query-only (`/?mode=table&table=N`).
+ * Multi-menu table landing: one QR per table resolves to the café, and the
+ * diner sees every currently-open menu there. The subdomain carries the
+ * restaurant, so table links are query-only (`/?mode=table&table=N`).
  */
-export function restaurantTablePath(restaurantSlug: string, tableLabel: string): string {
-  return `/r/${restaurantSlug}/t/${encodeURIComponent(tableLabel)}`;
-}
 
 /** The diner mode carried by the subdomain entry (`/`). */
 export type DinerMode = "pickup" | "table";
@@ -156,38 +149,6 @@ export function cafeTableUrl(
   rootDomain: string
 ): string {
   return dinerUrl(cafeBaseUrl(origin, slug, rootDomain), { mode: "table", table: tableLabel });
-}
-
-export function restaurantTableUrl(
-  origin: string,
-  restaurantSlug: string,
-  tableLabel: string
-): string {
-  return `${origin.replace(/\/+$/, "")}${restaurantTablePath(restaurantSlug, tableLabel)}`;
-}
-
-/**
- * Server-backed table link: the published menu's own address, so a
- * QR code works on any phone instead of only the browser holding the menu.
- * The address is scoped to the café (`/r/<restaurant>/m/<menu>`), the same
- * shape the publish panel shares.
- */
-export function publicTableOrderPath(
-  restaurantSlug: string,
-  menuSlug: string,
-  tableLabel: string
-): string {
-  const params = new URLSearchParams({ table: tableLabel });
-  return `/r/${encodeURIComponent(restaurantSlug)}/m/${encodeURIComponent(menuSlug)}/order?${params.toString()}`;
-}
-
-export function publicTableOrderUrl(
-  origin: string,
-  restaurantSlug: string,
-  menuSlug: string,
-  tableLabel: string
-): string {
-  return `${origin.replace(/\/+$/, "")}${publicTableOrderPath(restaurantSlug, menuSlug, tableLabel)}`;
 }
 
 /** Read `menu`/`table` from a query object or URLSearchParams. */

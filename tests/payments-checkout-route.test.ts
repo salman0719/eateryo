@@ -149,21 +149,23 @@ describe("POST /api/orders/[orderId]/checkout return URLs", () => {
     expect(response.status).toBe(200);
     const urls = mintedUrls();
     expect(urls.successUrl).toBe(
-      `https://cafe.public/r/${slug}/t/7?track=${token}&pay=success&session_id={CHECKOUT_SESSION_ID}`
+      `https://${slug}.eateryo.com/?mode=table&table=7&track=${token}&pay=success&session_id={CHECKOUT_SESSION_ID}`
     );
-    expect(urls.cancelUrl).toBe(`https://cafe.public/r/${slug}/t/7?track=${token}&pay=cancelled`);
+    expect(urls.cancelUrl).toBe(
+      `https://${slug}.eateryo.com/?mode=table&table=7&track=${token}&pay=cancelled`
+    );
   });
 
   it("falls back to the request URL when the caller declares no Origin", async () => {
     const { orderId, token } = await placeAudOrder();
     const response = await mintCheckout(
-      checkoutRequest(orderId, token, `http://internal:3000/api/orders/${orderId}/checkout`, {
-        host: "internal:3000",
+      checkoutRequest(orderId, token, `http://localhost:3000/api/orders/${orderId}/checkout`, {
+        host: "localhost:3000",
       }),
       { params: Promise.resolve({ orderId }) }
     );
     expect(response.status).toBe(200);
-    expect(mintedUrls().successUrl.startsWith("http://internal:3000/r/")).toBe(true);
+    expect(mintedUrls().successUrl.startsWith(`http://localhost:3000/s/${slug}/?`)).toBe(true);
   });
 
   it("still refuses a hostile Origin before minting anything", async () => {

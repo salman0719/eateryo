@@ -14,7 +14,7 @@ import { rejectCrossOrigin } from "@/lib/http/origin";
 
 /**
  * GET /api/restaurants/[restaurantId]/slug — the restaurant's public
- *   `/r/<slug>` address (`{ restaurant: { id, name, slug } }`, slug null
+ *   café address (`{ restaurant: { id, name, slug } }`, slug null
  *   until claimed). Any member may read it.
  * PUT /api/restaurants/[restaurantId]/slug — owner-only. Body is either
  *   `{ slug }` to set an explicit address or `{ ensure: true }` to claim

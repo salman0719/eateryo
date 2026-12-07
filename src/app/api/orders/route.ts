@@ -65,8 +65,8 @@ const orderBodySchema = z
     slug: z.string().trim().min(1).max(64).nullable().optional(),
     /**
      * The café's public slug. Required on all three paths: alongside `slug`
-     * on the single-menu path (`/r/<slug>/m/<menu>/order`), and on its own
-     * on the table path (`/r/<slug>/t/<table>`) and the pickup path
+     * on the single-menu path, and on its own on the table path
+     * (`?mode=table&table=<label>`) and the pickup path
      * (`kind: "pickup"`), where every line names its menu.
      */
     restaurantSlug: z.string().trim().min(1).max(64).nullable().optional(),

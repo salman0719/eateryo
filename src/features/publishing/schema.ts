@@ -8,8 +8,8 @@ import { z } from "zod";
  * ordering can price it, and marks it as being served. There is no public
  * menu address, so a publication has no URL, no theme, and no view count —
  * only whether it is live and whether the draft has changes the snapshot
- * has not seen. The reserved slug survives because a menu's own order page
- * (`/r/<restaurant>/m/<menu>/order`) still addresses it.
+ * has not seen. The menu slug still scopes order lines and snapshots to
+ * the right menu within its café.
  */
 
 /** Long enough for a café name, short enough to stay shareable. */

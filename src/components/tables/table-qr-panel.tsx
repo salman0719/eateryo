@@ -4,19 +4,18 @@
  * Printable table cards for one restaurant.
  *
  * One QR code per table, not per menu: when the restaurant has claimed its
- * `/r/<slug>` link, every code encodes the café origin + `?mode=table&table=<label>` — the
+ * café link, every code encodes the café origin + `?mode=table&table=<label>` — the
  * table landing that shows every currently-open menu, so a scanned code
  * works on any phone. The panel has two homes: the
  * restaurant-level Tables tab (`context="restaurant"`, the canonical one)
  * and a menu editor (`context="menu"`), where it is only the fallback for a
  * menu that exists only in this browser.
  *
- * Fallbacks preserve the older flows: a browser-only menu keeps the
+ * Fallback preserves the older flow: a browser-only menu keeps the
  * `{origin}/order?menu=<menuId>&table=<label>` codes (this device's storage
- * only), and an account menu the panel cannot resolve right now keeps its
- * own public `/r/<restaurant>/m/<menu>/order` code. Per-menu codes are
- * currently switched off (see ENABLE_MENU_QR_LINKS below) — the generation
- * code stays so they can be re-enabled.
+ * only). Per-menu codes are currently switched off (see
+ * ENABLE_MENU_QR_LINKS below) — the generation code stays so they can be
+ * re-enabled.
  *
  * Claiming is one tap for the owner; staff see cards but never the claim
  * button. Codes are generated in the browser (no third-party image API);
@@ -36,7 +35,6 @@ import {
   MAX_TABLE_LABEL_LENGTH,
   MAX_TABLES,
   normalizeTableLabel,
-  publicTableOrderUrl,
   cafeTableUrl,
   sanitizeTableLabels,
   tableOrderUrl,
@@ -52,7 +50,7 @@ const CUSTOM_FLAG_KEY = "table-qr-custom";
  * Kill switch for per-menu table codes from the menu editor's Table QR view.
  * The direction is one code per table scoped to the restaurant
  * (café origin + `?mode=table&table=<label>`, printed from the Tables tab), so the per-menu
- * codes (`/order?menu=…` and `/r/…/m/…/order`) are disabled for now. Nothing
+ * codes (`/order?menu=…`) are disabled for now. Nothing
  * is removed: flip this back to `true` to re-enable the menu-page codes.
  */
 const ENABLE_MENU_QR_LINKS: boolean = false;
@@ -114,9 +112,6 @@ export function TableQrPanel(props: TableQrPanelProps) {
   // while a menu editor has to resolve it from the open menu.
   const doc = props.context === "menu" ? props.doc : null;
   const menuId = props.context === "menu" ? props.menuId : null;
-  const publicSlug = props.context === "menu" ? (props.publicSlug ?? null) : null;
-  const publicRestaurantSlug =
-    props.context === "menu" ? (props.publicRestaurantSlug ?? null) : null;
   const syncMode: "local" | "account" = props.context === "menu" ? props.syncMode : "account";
   const canManage = props.context === "menu" ? (props.canManage ?? true) : props.isOwner;
   const restaurantId = props.context === "restaurant" ? props.restaurantId : null;
@@ -171,7 +166,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
 
   // Resolve the restaurant link. The Tables tab is handed the restaurant id;
   // a menu editor walks menu → restaurant → the café link. Anything the menu
-  // context cannot resolve keeps the older per-menu codes (the `legacy`
+  // context cannot resolve keeps the older per-menu code (the `legacy`
   // path) so printing never dead-ends offline.
   useEffect(() => {
     if (restaurantId) {
@@ -249,8 +244,8 @@ export function TableQrPanel(props: TableQrPanelProps) {
     return () => {
       cancelled = true;
     };
-    // publicSlug intentionally excluded: resolving the restaurant must not
-    // depend on this menu's publication state.
+    // The menu's publication state intentionally excluded: resolving the
+    // restaurant must not depend on it.
   }, [restaurantId, isOwner, syncMode, menuId]);
 
   const tableSlug = linkState.status === "live" ? linkState.slug : null;
@@ -270,7 +265,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
       labels.map(async (label) => {
         // Per-menu codes are switched off (ENABLE_MENU_QR_LINKS): only a live
         // restaurant link encodes cards from a menu page. The per-menu
-        // branches stay so the flow can be re-enabled.
+        // branch stays so the flow can be re-enabled.
         const url = tableSlug
           ? cafeTableUrl(
               origin,
@@ -278,11 +273,9 @@ export function TableQrPanel(props: TableQrPanelProps) {
               label,
               process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
             )
-          : ENABLE_MENU_QR_LINKS && publicSlug && publicRestaurantSlug
-            ? publicTableOrderUrl(origin, publicRestaurantSlug, publicSlug, label)
-            : ENABLE_MENU_QR_LINKS && menuId
-              ? tableOrderUrl(origin, menuId, label)
-              : null;
+          : ENABLE_MENU_QR_LINKS && menuId
+            ? tableOrderUrl(origin, menuId, label)
+            : null;
         if (!url) return null;
         const dataUrl = await QRCode.toDataURL(url, {
           width: 320,
@@ -304,17 +297,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [
-    origin,
-    count,
-    prefix,
-    custom,
-    menuId,
-    publicSlug,
-    publicRestaurantSlug,
-    tableSlug,
-    restaurantId,
-  ]);
+  }, [origin, count, prefix, custom, menuId, tableSlug, restaurantId]);
 
   useEffect(() => {
     if (custom) {
@@ -558,12 +541,6 @@ export function TableQrPanel(props: TableQrPanelProps) {
                 nothing needs to be installed, and every order lands on your Orders board within
                 seconds.
               </>
-            ) : publicSlug ? (
-              <>
-                Each code opens this menu&apos;s live ordering page for one table. The menu comes
-                from the server, so the cards work on any phone — nothing needs to be installed, and
-                every order lands on your Orders board within seconds.
-              </>
             ) : (
               <>
                 Each code opens the ordering screen for one table. This menu lives only in this
@@ -665,7 +642,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
                   className={focusedLabel ? "h-64 w-64" : "h-44 w-44"}
                 />
                 <p className="text-[10px] leading-4 text-ink-500">Scan to order</p>
-                {(tableSlug || publicSlug) && (
+                {tableSlug && (
                   <p className="text-[10px] font-medium leading-4 break-all text-ink-600">
                     {displayTableUrl(code.url)}
                   </p>

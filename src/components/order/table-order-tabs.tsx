@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Multi-menu table ordering (Step 3c): `/r/<restaurant>/t/<table>`.
+ * Multi-menu table ordering (Step 3c): the café entry `?mode=table&table=<label>`.
  *
  * The diner sees one tab per open menu plus an "All" tab showing everything
  * at once, a search box filtering dish names and descriptions, and a single

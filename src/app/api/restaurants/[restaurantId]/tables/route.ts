@@ -9,7 +9,7 @@ import { getDb } from "@/lib/db";
 
 /**
  * GET /api/restaurants/[restaurantId]/tables — everything a table card needs
- * for one café: its `/r/<slug>` address and the live menus that address can
+ * for one café: its café address slug and the live menus that address can
  * serve. One read, one café, no menu list for the browser to search.
  *
  * Owners and staff both print cards (`tables.print`); only an owner may claim

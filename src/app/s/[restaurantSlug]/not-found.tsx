@@ -1,9 +1,9 @@
 import Link from "next/link";
 
 /**
- * Unknown café on the subdomain diner entry. Like the `/r/` not-found page,
- * it names no tenants — a mistyped subdomain lands here, and the way out is
- * a fresh table card, not a guess.
+ * Unknown café on the subdomain diner entry. It names no tenants — a
+ * mistyped subdomain lands here, and the way out is a fresh table card,
+ * not a guess.
  */
 export default function SubdomainDinerNotFound() {
   return (

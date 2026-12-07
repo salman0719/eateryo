@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Pickup details step (slice 2): `/r/<restaurant>/t/<table>?mode=pickup`.
+ * Pickup details step (slice 2): the café entry `?mode=pickup`.
  *
  * The diner leaves a name and a phone so the order finds them (Q5), an
  * optional email that only decides whether a ready-email may ever be sent,

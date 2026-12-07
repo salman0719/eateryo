@@ -22,8 +22,8 @@ import { slugCandidates, slugifyMenuTitle } from "./slug";
  * Publishing is not a page builder. It snapshots the menu into a revision so
  * table ordering can price what a diner saw, and points the live pointer at
  * that snapshot. Diners reach a menu through a table card
- * (`/r/<restaurant>/t/<table>`), never through a browsable page: there is no
- * public menu URL, no theme, and no view counter here.
+ * (the café entry `?mode=table&table=<label>`), never through a browsable
+ * page: there is no public menu URL, no theme, and no view counter here.
  *
  * Tenancy and roles mirror the menu repo exactly: any
  * member may read a menu's publication status, only the owner may publish or
@@ -63,7 +63,7 @@ export interface PublishInput {
 /** A live menu, prepared for the order route. */
 export interface PublishedMenuPage {
   slug: string;
-  /** The restaurant's `/r/<slug>` address — part of the order path. */
+  /** The restaurant's café address slug — part of the order path. */
   restaurantSlug: string;
   /** The menu and tenant this snapshot belongs to (orders are scoped by them). */
   menuId: string;
@@ -341,7 +341,7 @@ export async function publishMenuForUser(
     .set({ liveRevisionId: revisionId, publishedAt: now, updatedAt: now })
     .where(eq(publishedMenu.id, publication.id));
 
-  // A live menu must be resolvable by its café's `/r/` address: that is how
+  // A live menu must be resolvable by its café's address slug: that is how
   // the diner read path finds the snapshot. A café that publishes before it
   // ever opens the Tables tab would otherwise have no slug at all, and its
   // live menu would be unreachable until something else claimed one. The
@@ -386,7 +386,7 @@ export async function unpublishMenuForUser(
 
 /**
  * The diner read path: a live menu by its address — the restaurant's
- * `/r/<slug>` plus the menu's own slug — with the snapshot's document
+ * café slug plus the menu's own slug — with the snapshot's document
  * re-validated against the canonical schema. Null means "not found or not
  * serving" — callers must render a 404, never a partial page.
  */

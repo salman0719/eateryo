@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /**
  * Per-menu opening windows for the multi-menu table landing
- * (`/r/[restaurant]/t/[table]`).
+ * (the café entry `?mode=table&table=<label>`).
  *
  * An empty list means "always open" — the default for every menu until an
  * owner configures explicit windows. Each window names the weekdays it

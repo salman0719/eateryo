@@ -84,7 +84,7 @@ async function addStaff(
 }
 
 /**
- * Publish one menu and claim the café's `/r/<slug>` address, returning the
+ * Publish one menu and claim the café's address slug, returning the
  * menu's own slug — the setup a real order needs.
  */
 async function publishWithSlug(

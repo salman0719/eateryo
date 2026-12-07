@@ -11,12 +11,11 @@ import { getDb } from "@/lib/db";
 import { TableLandingBody } from "./table-landing";
 
 /**
- * Shared leaf loader for the two diner entries (slice 5): the legacy
- * `/r/<slug>/t/<table>` page and the subdomain `/s/<slug>` entry render the
- * same open/closed menus, the same card-readiness read, and the same
+ * Shared leaf loader for the café entry (table and pickup leaves): the same
+ * open/closed menus, the same card-readiness read, and the same
  * nothing-served frame. One home, so a payment or availability change lands
- * once. The entries differ only in how they resolve the table and where the
- * dine-in way back points (`dineInHref`: null keeps the `/r/` address).
+ * once. Callers differ only in how they resolve the table and where the
+ * dine-in way back points (`dineInHref`: null keeps the table leaf).
  */
 export async function DinerEntryMenus({
   restaurantId,

@@ -39,7 +39,7 @@ resurrect purged orders.
 4. Verify, in this order:
    - `/launch` loads the checklist and shows the expected menu count.
    - The editor opens a menu and its categories/items match what you expect.
-   - A table card's address (`/r/<restaurant>/t/<table>`) lists the live
+   - A table card's address (`?mode=table&table=<table>` on the café address) lists the live
      menu(s) for that restaurant, and its order page loads.
    - The Orders tab lists the order you used as the reference point.
    - An extraction still succeeds (the cap and usage ledger are readable).

@@ -120,7 +120,7 @@ export interface TableOrderLineRequest extends OrderLineRequest {
 }
 
 export interface PlaceTableOrderInput {
-  /** Public restaurant slug from the table QR (`/r/<slug>/t/<table>`). */
+  /** Public restaurant slug from the table QR (the café address). */
   restaurantSlug: string;
   tableLabel: string;
   note?: string | null;
@@ -593,7 +593,7 @@ export async function placeOrderFromSlug(db: TenancyDb, input: PlaceOrderInput):
 
 /**
  * Place one combined order across several menus from a table QR
- * (`/r/<restaurant>/t/<table>`). Each line names its menu, and the server
+ * (the café entry `?mode=table&table=<label>`). Each line names its menu, and the server
  * resolves every line against that menu's own published snapshot — a diner
  * still sends ids, variants, and quantities only.
  *

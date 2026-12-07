@@ -49,7 +49,8 @@ describe("table landing ?mode=pickup", () => {
     const html = body({ pickupMode: "pickup", pickupEnabled: false });
     expect(html).toContain("Not taking pickup orders right now");
     expect(html).toContain("Dine in instead");
-    expect(html).toContain("/r/sunny-side/t/3");
+    expect(html).toContain("?mode=table&amp;table=3");
+    expect(html).not.toContain("/r/");
     expect(html).not.toContain("Your details");
   });
 

@@ -1,8 +1,8 @@
 "use client";
 
 /**
- * The table landing screen: `/r/<restaurant>/t/<table>` (legacy path) or the
- * slice-5 subdomain entry `/s/<slug>` + `?mode=`/`?table=` (same body).
+ * The table landing screen: the café entry (`/` on the subdomain,
+ * `/s/<slug>` on loopback dev) + `?mode=`/`?table=`.
  *
  * It owns the one piece of state that moves the page on — the order just sent
  * — because the confirmation is a different screen, not a section of the
@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
 import { fetchTrackedOrder, type PlacedOrder } from "@/features/orders/client";
+import { dinerPath } from "@/features/orders/table-links";
 import type { PickupContact } from "@/features/pickup/details";
 
 import { DinerCoverHeader, DinerSplash } from "./order-menu";
@@ -61,8 +62,8 @@ export interface TableLandingProps {
   returnPay: "success" | "cancelled" | null;
   returnSessionId: string | null;
   /**
-   * Way back to dine-in, for entries that are not the `/r/` path (slice 5:
-   * a relative `?mode=table…` link). Defaults to the `/r/` table address.
+   * Way back to dine-in: a relative `?mode=table…` link on the café entry.
+   * Defaults to the table leaf for the current table.
    */
   dineInHref?: string | null;
 }
@@ -208,9 +209,7 @@ export function TableLandingBody({
   // table flow uses, sent as a pickup ticket. A paused café keeps the
   // paused card, and both keep the way back to the scanned table.
   if (pickupMode === "pickup") {
-    const dineInHref =
-      dineInHrefOverride ??
-      `/r/${encodeURIComponent(restaurantSlug)}/t/${encodeURIComponent(tableLabel)}`;
+    const dineInHref = dineInHrefOverride ?? dinerPath({ mode: "table", table: tableLabel });
     if (!pickupEnabled) {
       return (
         <div className={`${frame} p-8 text-center`}>

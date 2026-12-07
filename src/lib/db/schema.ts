@@ -328,10 +328,9 @@ export const accountAccessState = pgTable("account_access_state", {
 });
 
 /**
- * A restaurant (café) tenant. `slug` is the café's public `/r/<slug>`
- * address — the prefix of every table QR code and every published menu link
- * (`/r/<restaurant>/<menu>`) — claimed from the name when it is first
- * needed, so it is nullable until then.
+ * A restaurant (café) tenant. `slug` is the café's public address — the
+ * subdomain of every table QR code (`<slug>.<root>`) — claimed from the
+ * name when it is first needed, so it is nullable until then.
  */
 /** Default rough pickup estimate, shown when the owner leaves it blank. */
 export const DEFAULT_PICKUP_ESTIMATE = "Ready in about 20 min";

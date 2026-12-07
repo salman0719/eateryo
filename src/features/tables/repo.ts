@@ -24,7 +24,7 @@ import { isMenuOpenAt } from "@/features/availability/open-at";
 
 /**
  * Server repository for the multi-menu table landing
- * (`/r/[restaurant]/t/[table]`).
+ * (the café entry `?mode=table&table=<label>`).
  *
  * One QR code per table resolves to the *restaurant*, and the diner sees
  * every currently-open menu — not one menu per code. "Open" means two
@@ -196,7 +196,7 @@ function isUniqueViolation(error: unknown): boolean {
   return candidate.cause !== error && isUniqueViolation(candidate.cause);
 }
 
-/** Owner-only: set (or change) the restaurant's public `/r/<slug>` address. */
+/** Owner-only: set (or change) the restaurant's public café address. */
 export async function setRestaurantSlugForUser(
   db: TenancyDb,
   userId: string,
@@ -237,7 +237,7 @@ export async function setRestaurantSlugForUser(
 }
 
 /**
- * Claim the restaurant's public `/r/<slug>` address from its name when it
+ * Claim the restaurant's public café address from its name when it
  * has none yet (first free candidate wins, same as menu publishing).
  *
  * No role check — callers must have already established the right to touch
@@ -307,7 +307,7 @@ async function restaurantSlugTakenByAnother(
   return rows.some((row) => row.id !== restaurantId);
 }
 
-/** Public: a restaurant by its `/r/<slug>` address, or null. */
+/** Public: a restaurant by its café address slug, or null. */
 export async function getRestaurantBySlug(
   db: TenancyDb,
   slug: string
@@ -481,7 +481,7 @@ export async function listOpenMenusForRestaurantSlug(
 export interface PublishedMenuLink {
   menuId: string;
   title: string;
-  /** The menu's own segment in `/r/<café>/m/<menu>`. */
+  /** The menu's own slug within its café. */
   slug: string;
   publishedAt: string;
 }
@@ -530,6 +530,3 @@ export async function listPublishedMenuLinksForRestaurant(
       : []
   );
 }
-
-/** Public table-landing path for a restaurant slug — the QR target shape. */
-export { restaurantTablePath } from "@/features/orders/table-links";

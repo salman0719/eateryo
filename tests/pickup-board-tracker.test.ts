@@ -20,7 +20,11 @@ import { pickupReceiptNote } from "../src/components/order/table-landing";
  */
 
 // One order the board and the tracker can both render, slice-3 fields on.
+// Stamped an hour ago: the board's default "Last 24 hours" window must
+// include it no matter which day the suite runs (a fixed date rots at
+// midnight instead).
 function pickupOrder(overrides: Partial<Order> = {}): Order {
+  const stamped = new Date(Date.now() - 60 * 60 * 1000).toISOString();
   return {
     id: "order-pickup-board-1",
     menuId: null,
@@ -46,8 +50,8 @@ function pickupOrder(overrides: Partial<Order> = {}): Order {
       },
     ],
     status: "new",
-    createdAt: "2026-12-06T10:00:00.000Z",
-    updatedAt: "2026-12-06T10:00:00.000Z",
+    createdAt: stamped,
+    updatedAt: stamped,
     paymentStatus: "unpaid",
     paymentProvider: null,
     ...overrides,

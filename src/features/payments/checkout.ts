@@ -75,19 +75,27 @@ export function isSessionReusable(session: CheckoutSessionRef | null, nowUnix: n
   return session.expiresAt > nowUnix;
 }
 
-/** `success_url`/`cancel_url` stay same-origin table links carrying the track token. */
+/**
+ * `success_url`/`cancel_url` stay on the café entry carrying the track
+ * token. `baseUrl` is the café base (`https://<slug>.<root>` in prod,
+ * `http://<loopback>/s/<slug>` in dev) and the mode/table choose the leaf:
+ * pickup returns to `?mode=pickup`, a table to `?mode=table&table=N`.
+ */
 export function buildReturnUrls(input: {
-  origin: string;
-  restaurantSlug: string;
-  tableLabel: string;
+  baseUrl: string;
+  mode: "pickup" | "table";
+  tableLabel: string | null;
   trackingToken: string;
 }): { successUrl: string; cancelUrl: string } {
-  const base =
-    `${input.origin}/r/${encodeURIComponent(input.restaurantSlug)}` +
-    `/t/${encodeURIComponent(input.tableLabel)}`;
-  const track = `track=${encodeURIComponent(input.trackingToken)}`;
+  const base = input.baseUrl.replace(/\/+$/, "");
+  const params = new URLSearchParams();
+  params.set("mode", input.mode);
+  const table = input.mode === "table" ? input.tableLabel?.trim() : "";
+  if (table) params.set("table", table);
+  params.set("track", input.trackingToken);
+  const query = params.toString();
   return {
-    successUrl: `${base}?${track}&pay=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${base}?${track}&pay=cancelled`,
+    successUrl: `${base}/?${query}&pay=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${base}/?${query}&pay=cancelled`,
   };
 }

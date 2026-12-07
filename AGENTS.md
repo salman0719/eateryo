@@ -133,14 +133,14 @@ errors, or add lint/type suppressions just to make checks pass.
   pieces with ordering off.
 - `src/features/orders/` — order schema, server-only repo (snapshot-priced,
   server-computed totals, null when any line is unpriced), typed client,
-  signed-out local queue. Diner page `src/app/r/[restaurantSlug]/t/[tableLabel]/`,
+  signed-out local queue. Diner page `src/app/s/[restaurantSlug]/` (subdomain rewrite in `src/proxy.ts`),
   shared diner pieces in `src/components/order/`, staff board with polling +
   visible reconnect state. Invariant: diners send ids/variants/quantities only.
 - `src/features/item-images/` — dish photos (browser-resized, UploadThing CDN,
   plain `<img>`, never `next/image`; stored files never deleted on replace).
   Sweep: `scripts/cleanup-dish-photos.mjs` (`npm run photos:sweep`), unscheduled.
 - `src/components/tables/restaurant-tables.tsx` — signed-in Tables tab: one QR
-  per table at `/r/<slug>/t/<label>`.
+  per table at `?mode=table&table=<label>` on the café address.
 - `src/lib/observability/` — structured logs (JSON lines, redacted) + operator
   alerts to `OPS_ALERT_EMAIL`.
 - `src/proxy.ts` — mints/echoes `x-request-id`; not an authorization layer.
