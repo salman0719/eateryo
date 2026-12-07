@@ -222,6 +222,7 @@ function toOrder(
     dinerName: row.dinerName,
     pickupPhone: row.pickupPhone,
     pickupEmail: row.pickupEmail,
+    pickupEmailSet: row.pickupEmail != null,
     lines: lines.map((line) => ({
       menuItemId: line.menuItemId,
       name: line.name,

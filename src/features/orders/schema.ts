@@ -92,8 +92,17 @@ export const orderSchema = z.object({
   dinerName: z.string().min(1).nullable().optional(),
   /** The number the café reaches a pickup diner on; null on dine-in rows. */
   pickupPhone: z.string().min(1).nullable().optional(),
-  /** Ready-email only; null = no email is ever sent for that order. */
+  /**
+   * Ready-email only; null = no email is ever sent for that order. The
+   * shareable tracking read clears the address but keeps this flag, so the
+   * diner progress copy can branch on it without leaking the email.
+   */
   pickupEmail: z.string().min(1).nullable().optional(),
+  /**
+   * Whether the diner left a ready-email. Always set on fresh rows;
+   * absent on payloads and rows written before it existed.
+   */
+  pickupEmailSet: z.boolean().optional(),
   lines: z.array(orderLineSchema).min(1),
   status: orderStatusSchema,
   createdAt: z.string().min(1),
@@ -238,6 +247,18 @@ export function canTransitionOrderStatus(from: OrderStatus, to: OrderStatus): bo
 
 export function isOrderStatus(value: unknown): value is OrderStatus {
   return typeof value === "string" && (ORDER_STATUSES as readonly string[]).includes(value);
+}
+
+/**
+ * The board-facing status word. A finished pickup ticket is *Ready* for
+ * collection instead of *Served* — everything else reads exactly as the
+ * kitchen knows it, on both flows.
+ */
+export function pickupStatusLabel(order: { kind?: string | null; status: OrderStatus }): string {
+  if ((order.kind ?? "dine_in") === "pickup" && order.status === "served") {
+    return "Ready";
+  }
+  return orderStatusLabel(order.status);
 }
 
 /** Statuses a staff member can move an order to, in board order. */

@@ -36,6 +36,7 @@ import { SyncError } from "@/features/menus/sync";
 import { formatTableLabel } from "@/features/orders/table-links";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { KanbanBoard } from "@/components/orders/kanban-board";
+import { boardPickupEstimate, fetchPickupPrefs } from "@/features/pickup/client";
 
 /**
  * Loading placeholder shared by both boards: pulsing ticket cards in the
@@ -105,6 +106,9 @@ export function ServerOrdersBoard() {
   // badge and toasts); the board only guards its own optimistic writes.
   const {
     orders,
+    // The café this board is scoped to: the pickup estimate comes from the
+    // same staff-visible prefs, one fetch per café switch.
+    restaurantId,
     // The strip reads the monitor's snapshot: it appears, heals, and
     // disappears on the 5-second poll with no request of its own.
     awaitingOrders,
@@ -136,6 +140,24 @@ export function ServerOrdersBoard() {
   // Collapsed by default: the strip costs one small pill until staff
   // expand it — no wasted rows when card tickets are waiting.
   const [awaitingOpen, setAwaitingOpen] = useState(false);
+  // The estimate the kitchen quotes on pickup tickets: one staff-scoped read
+  // per café switch, best-effort — a failure still shows the badge. An owner
+  // edit mid-shift reaches the board on its next mount, not before.
+  const [pickupEstimate, setPickupEstimate] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const prefs = restaurantId ? await fetchPickupPrefs(restaurantId) : null;
+        if (!cancelled) setPickupEstimate(boardPickupEstimate(prefs));
+      } catch {
+        if (!cancelled) setPickupEstimate(boardPickupEstimate(null));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [restaurantId]);
   // Lazy auto-reconcile: each pending/failed ticket is checked once per
   // snapshot — a missed webhook then heals itself without staff clicking.
   // The next poll already carries the fresh snapshot, so a quiet pass
@@ -421,6 +443,7 @@ export function ServerOrdersBoard() {
           <KanbanBoard
             orders={orders}
             busyId={busyId}
+            pickupEstimate={pickupEstimate}
             onAdvance={(order, target) => void move(order, target)}
             onCancel={(order) => void cancel(order)}
             onCheckPayment={(order) => void checkPayment(order)}

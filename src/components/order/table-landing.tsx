@@ -178,19 +178,12 @@ export function TableLandingBody({
           returnPay={returnPay}
           sessionId={returnSessionId}
         />
-        {/*
-         * The pickup tracker (progress copy, Ready label) is slice 3; until
-         * then a pickup receipt carries the code and the counter copy only,
-         * never a table tracker promising something it does not show.
-         */}
-        {isPickup ? null : (
-          <OrderTracker
-            orderId={placed.order.id}
-            token={placed.tracking?.token ?? null}
-            initialOrder={placed.order}
-            restaurantName={restaurantName}
-          />
-        )}
+        <OrderTracker
+          orderId={placed.order.id}
+          token={placed.tracking?.token ?? null}
+          initialOrder={placed.order}
+          restaurantName={restaurantName}
+        />
       </OrderReceived>
     );
   }

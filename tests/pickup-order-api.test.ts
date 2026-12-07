@@ -145,6 +145,8 @@ describe("POST /api/orders kind=pickup", () => {
     expect(payload.order.dinerName).toBe("Pat Lee");
     expect(payload.order.pickupPhone).toBe("0400 111 222");
     expect(payload.order.pickupEmail).toBeNull();
+    // No email left, so the tracker shows the no-email progress branch.
+    expect(payload.order.pickupEmailSet).toBe(false);
     expect(payload.order.menuTitle).toBe(`Pickup API — Menu ${caseNumber}`);
     expect(payload.tracking?.token).toEqual(expect.any(String));
     expect(payload.tracking?.expiresAt).toEqual(expect.any(String));

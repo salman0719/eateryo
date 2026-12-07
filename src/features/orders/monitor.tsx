@@ -86,6 +86,11 @@ interface MonitorValue {
   setHistoryWindow: (window: BoardWindow) => void;
   /** Server-side `COUNT(*) GROUP BY status` over the window — null until read. */
   counts: { counts: Record<OrderStatus, number>; total: number } | null;
+  /**
+   * The café this board is scoped to — the one id staff surfaces (like the
+   * pickup prefs fetch) may read without probing other tenants.
+   */
+  restaurantId: string | null;
   /** An older page exists beyond what the board holds. */
   hasMore: boolean;
   loadingMore: boolean;
@@ -533,6 +538,7 @@ export function OrderMonitorProvider({
     () => ({
       orders,
       awaitingOrders,
+      restaurantId,
       phase,
       connection,
       lastSyncedAt,
@@ -561,6 +567,7 @@ export function OrderMonitorProvider({
     [
       orders,
       awaitingOrders,
+      restaurantId,
       phase,
       connection,
       lastSyncedAt,

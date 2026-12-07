@@ -65,6 +65,16 @@ async function readEnvelope<T>(
   return parsed.data;
 }
 
+/**
+ * The estimate the staff board prints on pickup tickets: the café's
+ * current setting while pickup is on, nothing otherwise. A failed or
+ * skipped load reads as null too — the badge still shows, the estimate
+ * line is best-effort, never a ticket blocker.
+ */
+export function boardPickupEstimate(prefs: PickupPrefsView | null): string | null {
+  return prefs && prefs.enabled ? prefs.estimate : null;
+}
+
 /** Pickup settings the Settings card renders. */
 export async function fetchPickupPrefs(restaurantId: string): Promise<PickupPrefsView> {
   const response = await fetch(`/api/restaurants/${restaurantId}/pickup`, {

@@ -175,6 +175,7 @@ describe("pickup orders", () => {
       lines: [line()],
     });
     expect(withEmail.pickupEmail).toBe("pat@cafe.test");
+    expect(withEmail.pickupEmailSet).toBe(true);
 
     const without = await placePickupOrder(db, {
       restaurantSlug,
@@ -182,6 +183,7 @@ describe("pickup orders", () => {
       lines: [line()],
     });
     expect(without.pickupEmail).toBeNull();
+    expect(without.pickupEmailSet).toBe(false);
   });
 
   it("refuses an order while the owner has pickup switched off", async () => {
@@ -351,6 +353,9 @@ describe("pickup orders", () => {
       dinerName: "Pat Lee",
       pickupPhone: null,
       pickupEmail: null,
+      // The flag stays: the tracker can branch on email / no-email
+      // without the address ever leaving the server.
+      pickupEmailSet: true,
     });
     // The staff board keeps both — the kitchen needs them on slice 3.
     const staff = await getOrderForStaff(db, owner, placed.id);
@@ -358,6 +363,7 @@ describe("pickup orders", () => {
       dinerName: "Pat Lee",
       pickupPhone: "0400 111 222",
       pickupEmail: "pat@cafe.test",
+      pickupEmailSet: true,
     });
   });
 
