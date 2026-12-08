@@ -130,6 +130,22 @@ export function TableLandingBody({
     }
   }
 
+  /**
+   * "Order something else" returns to the menu, not the receipt: the
+   * tracking and payment-return params leave the address (the mode and
+   * table stay, so the diner is still in their flow), so a reload shows
+   * the menu instead of reopening the same tracker.
+   */
+  function handleOrderAgain() {
+    setPlaced(null);
+    setResumeError(null);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("track");
+    url.searchParams.delete("pay");
+    url.searchParams.delete("session_id");
+    window.history.replaceState(null, "", url.toString());
+  }
+
   // A shared table link (`?track=`) resumes the tracker after a reload.
   // The token arrives as a prop (read server-side), so the first paint is
   // already the loading state — the ordering UI never flashes underneath.
@@ -178,7 +194,7 @@ export function TableLandingBody({
               ? "Complete payment below — the kitchen starts your order once payment goes through."
               : "The kitchen sees this on their board right away. The total is confirmed when your order is prepared."
         }
-        onOrderAgain={() => setPlaced(null)}
+        onOrderAgain={handleOrderAgain}
       >
         <OrderPaySection
           orderId={placed.order.id}
