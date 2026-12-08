@@ -97,6 +97,20 @@ export function dinerPath(query?: { mode?: DinerMode | null; table?: string | nu
   return qs ? `/?${qs}` : "/";
 }
 
+/**
+ * Relative diner href for links rendered inside the café entry: the same
+ * query as `dinerPath` without the leading slash, so the link stays inside
+ * the entry on both hosts. An absolute `dinerPath` would escape the
+ * loopback `/s/<slug>` entry back to the site root.
+ */
+export function dinerRelativeHref(query?: {
+  mode?: DinerMode | null;
+  table?: string | null;
+}): string {
+  const path = dinerPath(query);
+  return path.startsWith("/") ? path.slice(1) || "./" : path;
+}
+
 /** Absolute diner URL on a café origin (subdomain in prod, `/s/<slug>` in dev). */
 export function dinerUrl(
   cafeBaseUrl: string,

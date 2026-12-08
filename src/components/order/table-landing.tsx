@@ -18,7 +18,7 @@ import { useEffect, useState } from "react";
 
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
 import { fetchTrackedOrder, type PlacedOrder } from "@/features/orders/client";
-import { dinerPath } from "@/features/orders/table-links";
+import { dinerRelativeHref } from "@/features/orders/table-links";
 import type { PickupContact } from "@/features/pickup/details";
 
 import { DinerCoverHeader, DinerSplash } from "./order-menu";
@@ -225,7 +225,8 @@ export function TableLandingBody({
   // table flow uses, sent as a pickup ticket. A paused café keeps the
   // paused card, and both keep the way back to the scanned table.
   if (pickupMode === "pickup") {
-    const dineInHref = dineInHrefOverride ?? dinerPath({ mode: "table", table: tableLabel });
+    const dineInHref =
+      dineInHrefOverride ?? dinerRelativeHref({ mode: "table", table: tableLabel });
     if (!pickupEnabled) {
       return (
         <div className={`${frame} p-8 text-center`}>

@@ -7,7 +7,7 @@ import { DinerEntryMenus } from "@/components/order/diner-entry-menus";
 import { DinerThemeProvider } from "@/components/order/diner-theme";
 import { OrderShell, DinerSplash } from "@/components/order/order-menu";
 import { DinerChooser, TablePick } from "@/components/order/diner-chooser";
-import { dinerPath, normalizeTableLabel } from "@/features/orders/table-links";
+import { dinerRelativeHref, normalizeTableLabel } from "@/features/orders/table-links";
 import { isSlug } from "@/features/publishing/slug";
 import { getRestaurantBySlug } from "@/features/tables/repo";
 import { getDb } from "@/lib/db";
@@ -103,7 +103,7 @@ async function SubdomainDinerContent({
 
   // The dine-in way back stays inside the subdomain entry (relative links —
   // the host already names the café).
-  const dineInHref = dinerPath({ mode: "table", table: tableLabel });
+  const dineInHref = dinerRelativeHref({ mode: "table", table: tableLabel });
 
   if (mode === null) {
     return (
