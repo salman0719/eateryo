@@ -5,12 +5,14 @@
  * outside a printed card — the bare chooser, the pickup door, and the
  * dine-in door (typed table pick). Links plus copy buttons only; QR art
  * already lives in the panel below.
+ *
+ * The Tables tab resolves the café slug once and passes it in, so these
+ * rows never fetch — and can never disagree with the cards.
  */
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { cafeBaseUrl, dinerUrl } from "@/features/orders/table-links";
-import { fetchRestaurantLink } from "@/features/tables/client";
 
 export interface ShareRow {
   key: "home" | "pickup" | "dinein";
@@ -71,36 +73,18 @@ function copyText(value: string): Promise<boolean> {
 }
 
 export function ShareLinks({
-  restaurantId,
+  slug,
   restaurantName,
 }: {
-  restaurantId: string;
+  /** The live café slug; the rows stay hidden until it exists. */
+  slug: string | null;
   restaurantName: string;
 }) {
-  const [loaded, setLoaded] = useState<{ restaurantId: string; slug: string | null } | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
 
-  // The QR panel below owns claiming; share rows only appear once the
-  // café link is live, so there is never a dead link to copy. A stale
-  // answer for a previous restaurant is ignored, not shown.
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const link = await fetchRestaurantLink(restaurantId);
-        if (!cancelled) setLoaded({ restaurantId, slug: link.slug });
-      } catch {
-        /* offline — the QR panel says so; share rows stay hidden */
-        if (!cancelled) setLoaded({ restaurantId, slug: null });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [restaurantId]);
-
-  const slug = loaded && loaded.restaurantId === restaurantId ? loaded.slug : null;
+  // The QR panel below owns claiming; share rows only appear once the café
+  // link is live, so there is never a dead link to copy.
   if (!slug) return null;
   if (typeof window === "undefined") return null;
 

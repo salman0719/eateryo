@@ -56,10 +56,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   // café roots exactly like everywhere else.
   let rewriteTo: URL | null = null;
   if (request.method === "GET" || request.method === "HEAD") {
-    const host =
-      request.headers.get("x-forwarded-host")?.split(",")[0]?.trim() ||
-      request.headers.get("host")?.split(",")[0]?.trim() ||
-      null;
+    // The helper strips `x-forwarded-host` chains, ports, and case itself.
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
     const slug = restaurantSlugFromHost(
       host,
       process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"

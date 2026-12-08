@@ -8,8 +8,6 @@
  * to nothing, and the page says so instead of pretending the QR works.
  */
 
-export const TABLE_ORDER_PATH = "/order";
-
 /** Max label length keeps QR codes scannable and table cards readable. */
 export const MAX_TABLE_LABEL_LENGTH = 24;
 
@@ -71,17 +69,6 @@ export function sanitizeTableLabels(values: readonly string[]): string[] {
     if (clean.length >= MAX_TABLES) break;
   }
   return clean;
-}
-
-export function tableOrderPath(menuId: string, tableLabel: string): string {
-  const params = new URLSearchParams({ menu: menuId, table: tableLabel });
-  return `${TABLE_ORDER_PATH}?${params.toString()}`;
-}
-
-export function tableOrderUrl(origin: string, menuId: string, tableLabel: string): string {
-  // Trim trailing slashes on the origin only; the path is fixed.
-  const base = origin.replace(/\/+$/, "");
-  return `${base}${tableOrderPath(menuId, tableLabel)}`;
 }
 
 /**

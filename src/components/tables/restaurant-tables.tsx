@@ -5,6 +5,7 @@ import { TableQrPanel } from "@/components/tables/table-qr-panel";
 import { GuidanceCard } from "@/components/ui/guidance-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
+import { useRestaurantLink } from "@/features/tables/use-restaurant-link";
 
 /**
  * Restaurant-level table cards.
@@ -21,6 +22,9 @@ export function RestaurantTables() {
   const workspace = useWorkspace();
   const { signedIn, sessionPending, restaurants, active } = workspace;
   const loadFailed = workspace.failedFor !== null;
+  // One resolution for the whole tab: the share rows and the QR panel read
+  // the same answer, so they can never disagree (and the API sees one GET).
+  const link = useRestaurantLink(active ? active.restaurantId : null);
 
   return (
     <div className="flex flex-col gap-4">
@@ -90,13 +94,17 @@ export function RestaurantTables() {
 
       {signedIn && active && (
         <>
-          <ShareLinks restaurantId={active.restaurantId} restaurantName={active.name} />
+          <ShareLinks
+            key={`share-${active.restaurantId}`}
+            slug={link.slug}
+            restaurantName={link.name ?? active.name}
+          />
           <TableQrPanel
             key={active.restaurantId}
-            context="restaurant"
             restaurantId={active.restaurantId}
             restaurantName={active.name}
             isOwner={workspace.can("tables.link")}
+            link={link}
           />
         </>
       )}

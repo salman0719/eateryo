@@ -1,3 +1,4 @@
+import { dinerPath, type DinerMode } from "@/features/orders/table-links";
 import type { CheckoutLineInput, CheckoutSessionRef } from "./provider";
 import { MIN_CHARGE_CENTS } from "./resolver";
 
@@ -83,19 +84,15 @@ export function isSessionReusable(session: CheckoutSessionRef | null, nowUnix: n
  */
 export function buildReturnUrls(input: {
   baseUrl: string;
-  mode: "pickup" | "table";
+  mode: DinerMode;
   tableLabel: string | null;
   trackingToken: string;
 }): { successUrl: string; cancelUrl: string } {
   const base = input.baseUrl.replace(/\/+$/, "");
-  const params = new URLSearchParams();
-  params.set("mode", input.mode);
-  const table = input.mode === "table" ? input.tableLabel?.trim() : "";
-  if (table) params.set("table", table);
-  params.set("track", input.trackingToken);
-  const query = params.toString();
+  const leaf = dinerPath({ mode: input.mode, table: input.tableLabel });
+  const track = `track=${encodeURIComponent(input.trackingToken)}`;
   return {
-    successUrl: `${base}/?${query}&pay=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${base}/?${query}&pay=cancelled`,
+    successUrl: `${base}${leaf}&${track}&pay=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${base}${leaf}&${track}&pay=cancelled`,
   };
 }
