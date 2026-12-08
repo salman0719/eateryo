@@ -523,7 +523,7 @@ function CategorySheetTrigger({
               aria-label="Close categories"
               onClick={() => setOpen(false)}
               style={themeVars}
-              className={`${placed} pointer-events-auto inset-0 cursor-default bg-surface-900/25`}
+              className={`${placed} pointer-events-auto inset-0 ${layer ? "z-10" : "z-40"} cursor-default bg-surface-900/25`}
             />
             <div
               role="dialog"
