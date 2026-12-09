@@ -15,6 +15,8 @@ import {
   updatePickupPrefs,
   type PickupPrefsView,
 } from "@/features/pickup/client";
+import { fetchPaymentsStatus } from "@/features/payments/client";
+import { isOnlineCardReady } from "@/features/payments/resolver";
 import { SyncError } from "@/features/menus/sync";
 
 function describeFailure(failure: unknown): string {
@@ -51,6 +53,7 @@ export function PickupCard({
   canManage?: boolean;
 }) {
   const [prefs, setPrefs] = useState<PickupPrefsView | null>(null);
+  const [cardReady, setCardReady] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -58,6 +61,27 @@ export function PickupCard({
 
   useEffect(() => {
     let cancelled = false;
+    async function loadCardReady() {
+      try {
+        const account = await fetchPaymentsStatus(restaurantId);
+        if (!cancelled) {
+          setCardReady(
+            isOnlineCardReady(
+              account
+                ? {
+                    mode: account.mode,
+                    status: account.status,
+                    chargesEnabled: account.chargesEnabled,
+                    currency: account.defaultCurrency,
+                  }
+                : null
+            )
+          );
+        }
+      } catch {
+        if (!cancelled) setCardReady(null);
+      }
+    }
     void (async () => {
       setLoading(true);
       setError(null);
@@ -70,9 +94,25 @@ export function PickupCard({
       } finally {
         if (!cancelled) setLoading(false);
       }
+      await loadCardReady();
     })();
+    // The Card payments card lives on the same page and can flip the global
+    // switch without remounting this card, so re-read on its change event
+    // and when the tab regains focus (e.g. back from Stripe).
+    function handlePaymentsChanged(event: Event) {
+      const detail = (event as CustomEvent<{ restaurantId?: string }>).detail;
+      if (detail?.restaurantId && detail.restaurantId !== restaurantId) return;
+      void loadCardReady();
+    }
+    function handleFocus() {
+      void loadCardReady();
+    }
+    window.addEventListener("eateryo:payments-changed", handlePaymentsChanged);
+    window.addEventListener("focus", handleFocus);
     return () => {
       cancelled = true;
+      window.removeEventListener("eateryo:payments-changed", handlePaymentsChanged);
+      window.removeEventListener("focus", handleFocus);
     };
   }, [restaurantId]);
 
@@ -150,6 +190,12 @@ export function PickupCard({
               </label>
             ))}
           </fieldset>
+          {prefs.payment !== "counter" && cardReady === false && (
+            <p className="rounded-xl border border-warning-200 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-900">
+              Card payment is not set up yet — pickup orders will show as pay at the counter.
+              Connect Stripe in Card payments to take cards, or choose Pay at pickup.
+            </p>
+          )}
           <label className="flex flex-col gap-1 text-xs font-medium text-ink-600">
             Rough pickup estimate
             <input

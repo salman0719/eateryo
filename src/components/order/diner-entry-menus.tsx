@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
 import type { PickupPayment } from "@/lib/db/schema";
 import { getPaymentAccount } from "@/features/payments/accounts";
-import { isCardReady } from "@/features/payments/resolver";
+import { isOnlineCardReady } from "@/features/payments/resolver";
 import { formatTableLabel } from "@/features/orders/table-links";
 import { listLandingMenus } from "@/features/tables/repo";
 import { getDb } from "@/lib/db";
@@ -59,9 +59,10 @@ export async function DinerEntryMenus({
     pickupMode === "pickup" && pickupEnabled
       ? await getPaymentAccount(getDb(), restaurantId)
       : null;
-  const pickupCardReady = isCardReady(
+  const pickupCardReady = isOnlineCardReady(
     account
       ? {
+          mode: account.mode,
           status: account.status,
           chargesEnabled: account.chargesEnabled,
           currency: account.defaultCurrency,

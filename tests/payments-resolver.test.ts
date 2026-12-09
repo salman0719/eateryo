@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isCardReady, resolveCheckout } from "@/features/payments/resolver";
+import { isCardReady, isOnlineCardReady, resolveCheckout } from "@/features/payments/resolver";
 
 /**
  * Commit 2 gate table: every "why is there no pay button?" answer in one
@@ -66,6 +66,16 @@ describe("resolveCheckout", () => {
     expect(isCardReady({ ...ACTIVE, chargesEnabled: false })).toBe(false);
     expect(isCardReady({ ...ACTIVE, currency: "USD" })).toBe(false);
     expect(isCardReady({ ...ACTIVE, currency: null })).toBe(false);
+  });
+
+  it("needs the global switch on: an active Stripe row with mode off is not card-ready", () => {
+    expect(isOnlineCardReady(null)).toBe(false);
+    expect(isOnlineCardReady({ mode: "online", ...ACTIVE })).toBe(true);
+    // The reported bug: `Turn off` keeps the Stripe row active with
+    // `mode: at_venue`, so readiness alone still reads as ready.
+    expect(isOnlineCardReady({ mode: "at_venue", ...ACTIVE })).toBe(false);
+    expect(isOnlineCardReady({ mode: null, ...ACTIVE })).toBe(false);
+    expect(isOnlineCardReady({ mode: "online", ...ACTIVE, status: "pending" })).toBe(false);
   });
 
   it("refuses unpriced orders and amounts below the card minimum", () => {

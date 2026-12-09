@@ -114,6 +114,24 @@ export function isCardReady(account: CheckoutAccount | null): boolean {
   return isCardCurrencySupported(account.currency);
 }
 
+/** The account shape every card-ready read shares: the Stripe readiness plus the global switch. */
+export interface CardReadyAccount {
+  mode: string | null;
+  status: string | null;
+  chargesEnabled: boolean;
+  currency: string | null;
+}
+
+/**
+ * One home for "can this café take a card right now?" — Stripe readiness
+ * AND the global switch. `Turn off` keeps an active Stripe row with
+ * `mode: at_venue`, so readiness alone would still read as ready.
+ */
+export function isOnlineCardReady(account: CardReadyAccount | null): boolean {
+  if (!account || account.mode !== "online") return false;
+  return isCardReady(account);
+}
+
 /** Diner-facing sentence for a forced counter fallback. */
 export function fallbackCopy(reason: PayReason): string {
   switch (reason) {

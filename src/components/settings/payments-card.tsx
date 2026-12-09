@@ -77,6 +77,9 @@ export function PaymentsCard({
         : next
     );
   }
+  function notifyPaymentsChanged() {
+    window.dispatchEvent(new CustomEvent("eateryo:payments-changed", { detail: { restaurantId } }));
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -106,6 +109,9 @@ export function PaymentsCard({
     void (async () => {
       try {
         adoptAccount(await checkPaymentsNow(restaurantId));
+        window.dispatchEvent(
+          new CustomEvent("eateryo:payments-changed", { detail: { restaurantId } })
+        );
         setNotice("Checked with Stripe just now.");
       } catch (failure) {
         setError(describeFailure(failure));
@@ -135,6 +141,7 @@ export function PaymentsCard({
     setNotice(null);
     try {
       adoptAccount(await checkPaymentsNow(restaurantId));
+      notifyPaymentsChanged();
       setNotice("Checked with Stripe just now.");
     } catch (failure) {
       setError(describeFailure(failure));
@@ -150,6 +157,7 @@ export function PaymentsCard({
     setNotice(null);
     try {
       adoptAccount(await setPaymentsMode(restaurantId, mode));
+      notifyPaymentsChanged();
     } catch (failure) {
       setError(describeFailure(failure));
     } finally {
@@ -163,6 +171,7 @@ export function PaymentsCard({
     setError(null);
     try {
       adoptAccount(await disableOnlinePayments(restaurantId));
+      notifyPaymentsChanged();
       setNotice("Card payment is off — diners see pay at the counter.");
     } catch (failure) {
       setError(describeFailure(failure));

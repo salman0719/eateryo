@@ -500,8 +500,17 @@ async function onlinePaymentIntent(
 ): Promise<boolean> {
   try {
     const account = await getPaymentAccount(db, restaurantId);
+    // Pickup names its own intent (`online` when the owner prefers cards),
+    // but the global card switch still wins: `Turn off` keeps an active
+    // Stripe row with `mode: at_venue`, so an `online` override alone must
+    // not mint a card ticket the settings page says is off.
+    const effectiveMode: PaymentMode = modeOverride
+      ? modeOverride === "online" && account?.mode === "online"
+        ? "online"
+        : "at_venue"
+      : (account?.mode ?? "at_venue");
     const decision = resolveCheckout({
-      mode: modeOverride ?? account?.mode ?? "at_venue",
+      mode: effectiveMode,
       account: account
         ? {
             status: account.status,
