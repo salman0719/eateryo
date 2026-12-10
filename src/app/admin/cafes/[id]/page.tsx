@@ -57,7 +57,7 @@ export default async function AdminCafeDetailPage({ params }: { params: Promise<
       <div>
         <h1 className="text-2xl font-bold tracking-tight">{detail.cafe.name}</h1>
         <p className="mt-1 text-sm text-ink-600">
-          {detail.cafe.slug ? `/r/${detail.cafe.slug} · ` : ""}opened{" "}
+          {detail.cafe.slug ? `/s/${detail.cafe.slug} · ` : ""}opened{" "}
           {shortDate(detail.cafe.createdAt)} · read-only
         </p>
       </div>

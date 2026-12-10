@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Multi-menu table ordering (Step 3c): `/r/<restaurant>/t/<table>`.
+ * Multi-menu table ordering (Step 3c): the café entry `?mode=table&table=<label>`.
  *
  * The diner sees one tab per open menu plus an "All" tab showing everything
  * at once, a search box filtering dish names and descriptions, and a single
@@ -22,6 +22,7 @@ import { formatAvailability } from "@/features/availability/format";
 import type { MenuDocument, MenuItem } from "@/features/menu/schema";
 import { searchMenu, type SearchMatch } from "@/features/menu/search";
 import { placeOrderWithTracking, type PlacedOrder } from "@/features/orders/client";
+import type { PickupContact } from "@/features/pickup/details";
 import { saveTracker } from "@/features/orders/use-order-tracker";
 import {
   priceWithOptions,
@@ -85,6 +86,13 @@ interface TableOrderTabsProps {
   menus: TableOrderMenu[];
   closedMenus: ClosedTableOrderMenu[];
   /**
+   * Pickup ordering (slice 2): when set, sending posts a pickup ticket with
+   * this contact and the diner's per-order payment pick instead of a table
+   * order. The caller owns the details step that fills it, and the menu, cart
+   * and search below are the same ones a table uses.
+   */
+  pickup?: { contact: PickupContact; payOnline: boolean } | null;
+  /**
    * The order was accepted. The caller owns the confirmation screen — this
    * component only orders, so the receipt stays one file (`order-received.tsx`)
    * instead of a section of every flow.
@@ -102,6 +110,7 @@ export function TableOrderTabs({
   tableLabel,
   menus,
   closedMenus,
+  pickup = null,
   onPlaced,
 }: TableOrderTabsProps) {
   const [activeTab, setActiveTab] = useState<string>(ALL_TAB);
@@ -320,7 +329,16 @@ export function TableOrderTabs({
     try {
       const placed = await placeOrderWithTracking({
         restaurantSlug,
-        tableLabel,
+        // A pickup ticket carries the diner's contact instead of a table.
+        ...(pickup
+          ? {
+              kind: "pickup" as const,
+              dinerName: pickup.contact.name,
+              pickupPhone: pickup.contact.phone,
+              pickupEmail: pickup.contact.email,
+              payOnline: pickup.payOnline,
+            }
+          : { tableLabel }),
         note: note.trim() ? note : null,
         lines: lines.map((line) => {
           const menuSlug = menuSlugForLine(line);
@@ -353,7 +371,7 @@ export function TableOrderTabs({
     } catch (submitError: unknown) {
       setError(
         submitError instanceof SyncError
-          ? submitError.code === "not_found"
+          ? submitError.code === "not_found" && !pickup
             ? "This table link is no longer live. Ask staff for the current QR code."
             : submitError.message
           : submitError instanceof Error && submitError.message.includes("no longer open")
@@ -366,6 +384,10 @@ export function TableOrderTabs({
   }
 
   const frame = "rounded-2xl border border-line-200 bg-surface-base";
+  /** Who the ticket is for: the table on a table link, the diner on pickup. */
+  const cartSubtitle = pickup
+    ? `${restaurantName} · Pickup for ${pickup.contact.name}`
+    : `${restaurantName} · ${formatTableLabel(tableLabel)}`;
 
   /**
    * What sits under the cart's total — one node for the phone sheet and the
@@ -397,7 +419,7 @@ export function TableOrderTabs({
         onClick={() => void sendOrder()}
         className="mt-3 w-full rounded-full bg-accent-700 px-4 py-2.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-40"
       >
-        {submitting ? "Sending…" : "Send order to the kitchen"}
+        {submitting ? "Sending…" : pickup ? "Place pickup order" : "Send order to the kitchen"}
       </button>
     </>
   );
@@ -547,7 +569,7 @@ export function TableOrderTabs({
           <OrderCartPanel
             lines={lines}
             currency={cartCurrency}
-            subtitle={`${restaurantName} · ${formatTableLabel(tableLabel)}`}
+            subtitle={cartSubtitle}
             showMenuBadges={showMenuBadges}
             onQuantityChange={setQuantity}
             note={note}
@@ -583,7 +605,7 @@ export function TableOrderTabs({
         <OrderSheet
           lines={lines}
           currency={cartCurrency}
-          subtitle={`${restaurantName} · ${formatTableLabel(tableLabel)}`}
+          subtitle={cartSubtitle}
           showMenuBadges={showMenuBadges}
           onQuantityChange={setQuantity}
           note={note}

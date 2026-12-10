@@ -2,15 +2,15 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 
-import { normalizeTableLabel, parseTableLink } from "@/features/orders/table-links";
+import { dinerPath, normalizeTableLabel, parseTableLink } from "@/features/orders/table-links";
 import { getDb } from "@/lib/db";
 import { resolveOrderMenuRestaurant } from "@/features/tables/repo";
 
 /**
  * `/order?menu=<menuId>&table=<label>` — legacy per-menu table links from
- * printed QR cards (new cards encode the restaurant, not the menu).
+ * old printed QR cards (new cards encode the café, not the menu).
  *
- * Server-backed: a live menu resolves to its restaurant's table landing,
+ * Server-backed: a live menu resolves to its restaurant's café entry,
  * which renders the published snapshot — never this device's draft. No
  * account, no browser storage, nothing leaves the device. An unpublished
  * or unknown id lands on the missing state instead of pretending the
@@ -43,7 +43,7 @@ async function OrderLink({
     slug = null;
   }
   if (!slug) return <MissingLink />;
-  redirect(`/r/${slug}/t/${encodeURIComponent(tableLabel)}`);
+  redirect(`/s/${slug}${dinerPath({ mode: "table", table: tableLabel })}`);
 }
 
 function MissingLink() {

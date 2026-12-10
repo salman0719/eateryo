@@ -73,17 +73,34 @@ describe("isSessionReusable", () => {
 });
 
 describe("buildReturnUrls", () => {
-  it("stays same-origin and carries the track token plus session placeholder", () => {
+  it("returns a table ticket to its table leaf with the track token plus session placeholder", () => {
     const urls = buildReturnUrls({
-      origin: "http://localhost:3100",
-      restaurantSlug: "kiosk",
+      baseUrl: "https://kiosk.eateryo.com",
+      mode: "table",
       tableLabel: "3",
       trackingToken: "track_abc",
     });
     expect(urls.successUrl).toBe(
-      "http://localhost:3100/r/kiosk/t/3?track=track_abc&pay=success&session_id={CHECKOUT_SESSION_ID}"
+      "https://kiosk.eateryo.com/?mode=table&table=3&track=track_abc&pay=success&session_id={CHECKOUT_SESSION_ID}"
     );
-    expect(urls.cancelUrl).toBe("http://localhost:3100/r/kiosk/t/3?track=track_abc&pay=cancelled");
+    expect(urls.cancelUrl).toBe(
+      "https://kiosk.eateryo.com/?mode=table&table=3&track=track_abc&pay=cancelled"
+    );
+  });
+
+  it("returns a pickup ticket to the pickup leaf", () => {
+    const urls = buildReturnUrls({
+      baseUrl: "https://kiosk.eateryo.com",
+      mode: "pickup",
+      tableLabel: null,
+      trackingToken: "track_abc",
+    });
+    expect(urls.successUrl).toBe(
+      "https://kiosk.eateryo.com/?mode=pickup&track=track_abc&pay=success&session_id={CHECKOUT_SESSION_ID}"
+    );
+    expect(urls.cancelUrl).toBe(
+      "https://kiosk.eateryo.com/?mode=pickup&track=track_abc&pay=cancelled"
+    );
   });
 });
 

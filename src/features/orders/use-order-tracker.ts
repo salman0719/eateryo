@@ -50,6 +50,30 @@ export function trackerCopy(status: Order["status"]): string {
   }
 }
 
+/**
+ * Diner headline for a pickup ticket: the finished step is *Ready* for
+ * collection instead of *Served*. Received and Preparing read the same —
+ * the kitchen does the same work — and a cancelled ticket shares the
+ * table copy.
+ */
+export function pickupTrackerCopy(status: Order["status"]): string {
+  // Received and Preparing share the table copy on purpose: the kitchen
+  // does the same work, so the two flows can never drift apart here.
+  if (status === "served") return "Your order is ready — come and collect it.";
+  return trackerCopy(status);
+}
+
+/**
+ * The progress footnote with its email / no-email branches. The email
+ * branch promises the ready-email the Serve tap sends (slice 4); the
+ * no-email branch keeps the watch-the-counter expectation.
+ */
+export function pickupProgressNote(hasEmail: boolean): string {
+  return hasEmail
+    ? "Keep this page open — collect when this ticket shows Ready. We'll also email you when it's ready."
+    : "No email given — keep this page open and collect when this ticket shows Ready.";
+}
+
 export function loadTrackers(): StoredTracker[] {
   try {
     if (typeof window === "undefined" || !window.sessionStorage) return [];

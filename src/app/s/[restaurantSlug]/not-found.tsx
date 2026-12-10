@@ -1,18 +1,19 @@
 import Link from "next/link";
 
 /**
- * Unknown `/r/<restaurant>` address. Like the menu not-found page, it says
- * plainly that nothing is served here without hinting at what exists.
+ * Unknown café on the subdomain diner entry. It names no tenants — a
+ * mistyped subdomain lands here, and the way out is a fresh table card,
+ * not a guess.
  */
-export default function RestaurantNotFound() {
+export default function SubdomainDinerNotFound() {
   return (
     <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-3 px-4 py-16 text-center">
       <h1 className="text-2xl font-bold tracking-tight text-ink-900">
         This restaurant link isn’t live
       </h1>
       <p className="text-sm leading-6 text-ink-600">
-        The link may be mistyped, or the café hasn’t published a menu yet. Ask them for a fresh link
-        or a QR code from one of their table cards.
+        The link may be mistyped, or the café hasn’t published a menu yet. Ask staff for a fresh QR
+        code from one of their table cards.
       </p>
       <p className="mt-2 text-sm text-ink-500">
         <Link

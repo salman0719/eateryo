@@ -328,11 +328,16 @@ export const accountAccessState = pgTable("account_access_state", {
 });
 
 /**
- * A restaurant (café) tenant. `slug` is the café's public `/r/<slug>`
- * address — the prefix of every table QR code and every published menu link
- * (`/r/<restaurant>/<menu>`) — claimed from the name when it is first
- * needed, so it is nullable until then.
+ * A restaurant (café) tenant. `slug` is the café's public address — the
+ * subdomain of every table QR code (`<slug>.<root>`) — claimed from the
+ * name when it is first needed, so it is nullable until then.
  */
+/** Default rough pickup estimate, shown when the owner leaves it blank. */
+export const DEFAULT_PICKUP_ESTIMATE = "Ready in about 20 min";
+
+/** Which till a pickup diner pays at. `choice` lets the diner pick per order. */
+export type PickupPayment = "online" | "counter" | "choice";
+
 export const restaurant = pgTable(
   "restaurant",
   {
@@ -355,6 +360,18 @@ export const restaurant = pgTable(
      */
     orderAlertsEnabled: boolean("order_alerts_enabled").notNull().default(true),
     orderAlertEmail: text("order_alert_email"),
+    /**
+     * Pickup orders (slice 1): owner switch, OFF by default; which till the
+     * diner pays at (`online` = pay online, `counter` = pay at pickup,
+     * `choice` = the diner picks per order); and the rough ready estimate
+     * shown verbatim (no clock, no slots). The 120-char cap lives in the
+     * feature layer (`src/features/pickup/prefs.ts`), not in DDL.
+     */
+    pickupEnabled: boolean("pickup_enabled").notNull().default(false),
+    pickupPayment: text("pickup_payment", { enum: ["online", "counter", "choice"] })
+      .notNull()
+      .default("online"),
+    pickupEstimate: text("pickup_estimate").notNull().default(DEFAULT_PICKUP_ESTIMATE),
     /**
      * Brand assets (Settings step): logo + cover photo, the same stored
      * shape as a dish photo. Null until the owner uploads one; removal
@@ -640,8 +657,24 @@ export const order = pgTable(
     menuTitle: text("menu_title").notNull(),
     /** Free-form table label copied from the link: "3", "Patio 2", "Bar". */
     tableLabel: text("table_label").notNull(),
+    /**
+     * How the diner gets the food: `dine_in` (table QR, the default) or
+     * `pickup` (ordered ahead, collected at the counter). Pickup rows keep
+     * `table_label = 'Pickup'` — the column stays not-null, and the label
+     * reads as the collection point on the board. Existing rows are
+     * dine-in.
+     */
+    kind: text("kind", { enum: ["dine_in", "pickup"] })
+      .notNull()
+      .default("dine_in"),
     currency: text("currency"),
     note: text("note"),
+    /** The diner's name; null on rows written before the details step. */
+    dinerName: text("diner_name"),
+    /** The number the café can reach a pickup diner on; null on dine-in rows. */
+    pickupPhone: text("pickup_phone"),
+    /** Ready-email only. Null = no email is ever sent for that order. */
+    pickupEmail: text("pickup_email"),
     status: text("status", { enum: ["new", "preparing", "served", "cancelled"] })
       .notNull()
       .$defaultFn(() => "new" as const),
@@ -795,6 +828,31 @@ export const orderEmailLog = pgTable(
   (t) => ({
     orderUnique: uniqueIndex("order_email_log_order_unique").on(t.orderId),
     restaurantSentIdx: index("order_email_log_restaurant_sent_idx").on(t.restaurantId, t.sentAt),
+  })
+);
+
+/**
+ * Pickup ready-email receipts (pickup slice 4): one row per pickup order
+ * emailed to the diner when the kitchen marks it served ("Ready"). The
+ * unique order id makes sends idempotent — a retried Serve tap or a
+ * repeated PATCH never double-emails. Null-email orders never reach this
+ * table: no send attempt means no row, no error.
+ */
+export const pickupReadyEmailLog = pgTable(
+  "pickup_ready_email_log",
+  {
+    id: text("id")
+      .primaryKey()
+      .$defaultFn(() => crypto.randomUUID()),
+    restaurantId: text("restaurant_id")
+      .notNull()
+      .references(() => restaurant.id, { onDelete: "cascade" }),
+    orderId: text("order_id").notNull(),
+    email: text("email").notNull(),
+    sentAt: createdAt(),
+  },
+  (t) => ({
+    orderUnique: uniqueIndex("pickup_ready_email_log_order_unique").on(t.orderId),
   })
 );
 
@@ -973,6 +1031,7 @@ export const schema = {
   orderTracking,
   orderRateLimit,
   orderEmailLog,
+  pickupReadyEmailLog,
   restaurantPaymentAccount,
   stripeEvent,
   extractionUsage,

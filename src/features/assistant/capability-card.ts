@@ -44,8 +44,8 @@ point the owner at the contact address on /privacy. Never promise a feature that
    disabled tab with its hours, and ordering is refused outside those hours even from a direct link.
 
 6. Tables (tab: Tables, path /tables)
-   Signed-in owners and staff pick a restaurant and get one QR code per table, scoped to the restaurant at
-   /r/<restaurant>/t/<table>. The link needs at least one published menu; it lists every live menu at that
+   Signed-in owners and staff pick a restaurant and get one QR code per table, scoped to the café entry at
+   ?mode=table&table=<table> on the café's address. The link needs at least one published menu; it lists every live menu at that
    restaurant (open ones orderable, closed ones showing their hours). Signed out, table cards exist only in
    this browser as a local fallback.
 

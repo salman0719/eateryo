@@ -1,3 +1,4 @@
+import { dinerPath, type DinerMode } from "@/features/orders/table-links";
 import type { CheckoutLineInput, CheckoutSessionRef } from "./provider";
 import { MIN_CHARGE_CENTS } from "./resolver";
 
@@ -75,19 +76,23 @@ export function isSessionReusable(session: CheckoutSessionRef | null, nowUnix: n
   return session.expiresAt > nowUnix;
 }
 
-/** `success_url`/`cancel_url` stay same-origin table links carrying the track token. */
+/**
+ * `success_url`/`cancel_url` stay on the café entry carrying the track
+ * token. `baseUrl` is the café base (`https://<slug>.<root>` in prod,
+ * `http://<loopback>/s/<slug>` in dev) and the mode/table choose the leaf:
+ * pickup returns to `?mode=pickup`, a table to `?mode=table&table=N`.
+ */
 export function buildReturnUrls(input: {
-  origin: string;
-  restaurantSlug: string;
-  tableLabel: string;
+  baseUrl: string;
+  mode: DinerMode;
+  tableLabel: string | null;
   trackingToken: string;
 }): { successUrl: string; cancelUrl: string } {
-  const base =
-    `${input.origin}/r/${encodeURIComponent(input.restaurantSlug)}` +
-    `/t/${encodeURIComponent(input.tableLabel)}`;
+  const base = input.baseUrl.replace(/\/+$/, "");
+  const leaf = dinerPath({ mode: input.mode, table: input.tableLabel });
   const track = `track=${encodeURIComponent(input.trackingToken)}`;
   return {
-    successUrl: `${base}?${track}&pay=success&session_id={CHECKOUT_SESSION_ID}`,
-    cancelUrl: `${base}?${track}&pay=cancelled`,
+    successUrl: `${base}${leaf}&${track}&pay=success&session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: `${base}${leaf}&${track}&pay=cancelled`,
   };
 }

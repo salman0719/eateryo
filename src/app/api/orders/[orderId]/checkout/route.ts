@@ -9,6 +9,7 @@ import {
   CHECKOUT_TTL_SECONDS,
   isSessionReusable,
 } from "@/features/payments/checkout";
+import { cafeBaseUrl } from "@/features/orders/table-links";
 import { getPaymentAccount } from "@/features/payments/accounts";
 import {
   createCheckoutSession,
@@ -233,10 +234,16 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // The diner's page (Origin header) names the redirect target, not the
     // server-perceived URL — a phone tap must mint phone-openable links.
+    // The café base keeps the subdomain (or the loopback `/s/<slug>` path
+    // entry); the mode returns to the flow the ticket came from.
     const origin = preferredReturnOrigin(request);
     const urls = buildReturnUrls({
-      origin,
-      restaurantSlug,
+      baseUrl: cafeBaseUrl(
+        origin,
+        restaurantSlug,
+        process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
+      ),
+      mode: row.kind === "pickup" ? "pickup" : "table",
       tableLabel: row.tableLabel,
       trackingToken: parsed.data.trackingToken,
     });

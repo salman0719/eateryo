@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { OrderRepoError, updateOrderStatusForStaff } from "@/features/orders/repo";
+import {
+  getOrderRestaurantForStaff,
+  OrderRepoError,
+  updateOrderStatusForStaff,
+} from "@/features/orders/repo";
+import { maybeEmailPickupReady } from "@/features/orders/order-mailer";
 import { ORDER_STATUSES } from "@/features/orders/schema";
 import { AccountStateError, assertAccountActive } from "@/lib/auth/account-state";
 import { getSessionUserId } from "@/lib/auth/session";
@@ -86,6 +91,25 @@ export async function PATCH(
       parsed.data.status,
       parsed.data.expectedUpdatedAt ?? null
     );
+    // Best-effort pickup ready-email (slice 4): only the Serve tap can
+    // send, and only pickup tickets with a diner email do. The hook never
+    // fails the status write — skips and failures stay inside the mailer.
+    if (order.status === "served") {
+      try {
+        const context = await getOrderRestaurantForStaff(getDb(), userId, orderId);
+        if (context) {
+          await maybeEmailPickupReady(
+            getDb(),
+            order,
+            context.restaurantId,
+            context.restaurantName,
+            request
+          );
+        }
+      } catch {
+        // The mailer never throws; this guards the lookup above it.
+      }
+    }
     const response = NextResponse.json({ order });
     response.headers.set("Cache-Control", "no-store");
     return response;

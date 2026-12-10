@@ -23,8 +23,8 @@ import {
   nextOrderStatus,
   orderCode,
   orderItemCount,
-  orderStatusLabel,
   orderTotal,
+  pickupStatusLabel,
   type Order,
   type OrderStatus,
 } from "@/features/orders/schema";
@@ -208,6 +208,7 @@ function OrderTicket({
   onCheckPayment,
   checkingId,
   checkNote,
+  pickupEstimate,
 }: {
   order: Order;
   busy: boolean;
@@ -218,6 +219,12 @@ function OrderTicket({
   onCheckPayment?: (order: Order) => void;
   checkingId?: string | null;
   checkNote?: { orderId: string; text: string } | null;
+  /**
+   * The café's current pickup estimate, quoted on pickup tickets so the
+   * kitchen hands over against the same expectation the diner saw. The
+   * board owns it (one staff-scoped prefs read); the ticket just prints it.
+   */
+  pickupEstimate?: string | null;
 }) {
   const total = orderTotal(order.lines);
   const next = nextOrderStatus(order.status);
@@ -238,8 +245,13 @@ function OrderTicket({
     >
       <div className="flex flex-wrap items-center gap-1.5">
         <p className="text-sm font-bold text-ink-900">{formatTableLabel(order.tableLabel)}</p>
+        {order.kind === "pickup" && (
+          <StatusChip tone="info" size="sm">
+            Pickup
+          </StatusChip>
+        )}
         <StatusChip tone={STATUS_TONES[order.status]} size="sm">
-          {orderStatusLabel(order.status)}
+          {pickupStatusLabel(order)}
         </StatusChip>
         {shouldShowPaymentChip({
           paymentStatus: order.paymentStatus,
@@ -273,6 +285,9 @@ function OrderTicket({
         {itemCount} {itemCount === 1 ? "item" : "items"} ·{" "}
         {total === null ? "no price" : formatPreviewPrice(total, null, order.currency)}
       </p>
+      {order.kind === "pickup" && pickupEstimate && (
+        <p className="mt-1 text-[11px] font-medium text-ink-600">Pickup · {pickupEstimate}</p>
+      )}
       <ul className="mt-1.5 space-y-0.5">
         {order.lines.map((line, index) => (
           <li
@@ -357,6 +372,7 @@ export function KanbanBoard({
   onCheckPayment,
   checkingId,
   checkNote,
+  pickupEstimate,
   window,
   onWindowChange,
 }: {
@@ -368,6 +384,12 @@ export function KanbanBoard({
   onCheckPayment?: (order: Order) => void;
   checkingId?: string | null;
   checkNote?: { orderId: string; text: string } | null;
+  /**
+   * The café's current pickup estimate, printed on pickup tickets.
+   * Omitted (or null), the badge still shows — the estimate line is
+   * best-effort, never a ticket blocker.
+   */
+  pickupEstimate?: string | null;
   /**
    * Controlled history window (the server board owns it so a change
    * refetches from SQL). Omitted, the board owns its own window state —
@@ -547,11 +569,12 @@ export function KanbanBoard({
                             onCheckPayment={onCheckPayment}
                             checkingId={checkingId}
                             checkNote={checkNote}
+                            pickupEstimate={pickupEstimate}
                           />
                         </div>
                         <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                           <span className="rounded-full bg-ink-900/75 px-3 py-1 text-[11px] font-bold text-surface-base shadow">
-                            → Moved to {orderStatusLabel(ghostOrder.status)}
+                            → Moved to {pickupStatusLabel(ghostOrder)}
                           </span>
                         </div>
                       </div>
@@ -573,6 +596,7 @@ export function KanbanBoard({
                     onCheckPayment={onCheckPayment}
                     checkingId={checkingId}
                     checkNote={checkNote}
+                    pickupEstimate={pickupEstimate}
                   />
                 );
               });

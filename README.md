@@ -86,7 +86,7 @@ npm run secrets:check  # after build: fail if a server secret reached the client
    Uncertain fields are flagged for review.
 4. **Save** — edits autosave (signed out: IndexedDB; signed in: server).
 5. **Publish and orders** — publishing makes the menu orderable at the cafe's
-   tables via a table card (`/r/<restaurant>/t/<table>`); the staff board
+   tables via a table card (`?mode=table&table=<table>` on the café address); the staff board
    receives orders from every signed-in device.
 
 `localStorage` is not used for menu data. IndexedDB data lives in this

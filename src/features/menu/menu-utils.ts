@@ -563,9 +563,9 @@ function restaurantNameCandidate(title: string): string | null {
   return candidate || null;
 }
 
-/** First menu name: the main menu is never a choice. Its address follows
- * from the title (`/m/main-menu`), and a restaurant with only this menu
- * serves it at its own `/r/<restaurant>` address. The owner can still
+/** First menu name: the main menu is never a choice. Its slug follows
+ * from the title (`main-menu`), and a restaurant with only this menu
+ * serves it at its own café address. The owner can still
  * rename it in the editor. */
 export const DEFAULT_FIRST_MENU_TITLE = "Main Menu";
 

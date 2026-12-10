@@ -2,7 +2,7 @@
  * Shared diner-facing pieces of the table ordering screen: the page frame,
  * the cover header, the search field, the category rail + scroll-spy, the
  * add-to-order menu list, and total formatting. Used by the live table
- * landing (`/r/<restaurant>/t/<table>`) and the owner preview
+ * landing (the café entry `?mode=table&table=<label>`) and the owner preview
  * (`OrderPagePreview`, a draft single menu with ordering off) so a diner
  * sees the same menu whichever path the café uses.
  *
@@ -523,7 +523,7 @@ function CategorySheetTrigger({
               aria-label="Close categories"
               onClick={() => setOpen(false)}
               style={themeVars}
-              className={`${placed} pointer-events-auto inset-0 cursor-default bg-surface-900/25`}
+              className={`${placed} pointer-events-auto inset-0 ${layer ? "z-10" : "z-40"} cursor-default bg-surface-900/25`}
             />
             <div
               role="dialog"

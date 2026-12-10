@@ -2,7 +2,7 @@
 
 /**
  * Opening-times editor (Step 4b): when this menu is "open" on the table
- * landing (`/r/<slug>/t/<table>`).
+ * landing (the café entry `?mode=table&table=<label>`).
  *
  * Empty means always open — the default. Each row is weekdays plus a
  * half-open [start, end) range; an end at or before the start crosses

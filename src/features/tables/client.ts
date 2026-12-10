@@ -2,8 +2,8 @@
  * Typed browser client for the restaurant-link API
  * (`/api/restaurants/[restaurantId]/slug`). Client-safe: HTTP only.
  *
- * The `/r/<slug>` address is what table QR codes encode, so claiming it is
- * part of printing cards that work on any phone. `ensureRestaurantLink`
+ * The café address slug is what table QR codes encode (as `<slug>.<root>`),
+ * so claiming it is part of printing cards that work on any phone. `ensureRestaurantLink`
  * derives candidates from the restaurant's name (same rules as menu links)
  * and claims the first free one, so the common case is one tap.
  */
@@ -109,7 +109,7 @@ function jsonInit(method: string, body: unknown): RequestInit {
   };
 }
 
-/** The restaurant's public `/r/<slug>` address (null until claimed). */
+/** The restaurant's public café address slug (null until claimed). */
 export async function fetchRestaurantLink(restaurantId: string): Promise<RestaurantLink> {
   return requestJson(
     slugUrl(restaurantId),

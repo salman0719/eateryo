@@ -25,7 +25,7 @@ import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
  *   unpublished changes;
  * - publishing again updates the snapshot and reuses the reserved slug;
  * - unpublishing takes the menu out of ordering while keeping the slug;
- * - a menu's address is scoped to its café (`/r/<restaurant>/m/<menu>`);
+ * - a menu's address is scoped to its café (café slug + menu slug);
  * - slugs are scoped to one restaurant (same title elsewhere = same slug,
  *   no suffix), with suffixes and refusals inside a single café;
  * - tenancy and roles: staff read only, outsiders see nothing and learn

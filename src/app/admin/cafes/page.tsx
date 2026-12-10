@@ -150,7 +150,7 @@ export default async function AdminCafesPage({
                   {cafe.name}
                 </Link>
                 {cafe.slug ? (
-                  <span className="block truncate text-xs text-ink-500">/r/{cafe.slug}</span>
+                  <span className="block truncate text-xs text-ink-500">/s/{cafe.slug}</span>
                 ) : null}
                 <span className="mt-1 block text-xs tabular-nums text-ink-600">
                   {cafe.memberCount} {cafe.memberCount === 1 ? "member" : "members"} ·{" "}

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { restaurantSlugFromHost } from "@/features/tables/subdomain";
 
 import {
   FEATURE_PREVIEW_COOKIE,
@@ -47,7 +48,29 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     requestHeaders.delete(FEATURE_PREVIEW_HEADER);
   }
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // One URL per café (slice 5): `<slug>.eateryo.com/` is the diner entry,
+  // so rewrite it onto `/s/<slug>` with the query intact (the slug already
+  // resolved from the host — no tenant probe). Every other host (apex,
+  // reserved subdomains, loopback dev) keeps the owner app. The rewrite
+  // shares the response path below, so `?ff=` preview cookies persist on
+  // café roots exactly like everywhere else.
+  let rewriteTo: URL | null = null;
+  if (request.method === "GET" || request.method === "HEAD") {
+    // The helper strips `x-forwarded-host` chains, ports, and case itself.
+    const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
+    const slug = restaurantSlugFromHost(
+      host,
+      process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
+    );
+    if (slug && request.nextUrl.pathname === "/") {
+      rewriteTo = request.nextUrl.clone();
+      rewriteTo.pathname = `/s/${slug}`;
+    }
+  }
+
+  const response = rewriteTo
+    ? NextResponse.rewrite(rewriteTo, { request: { headers: requestHeaders } })
+    : NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("x-request-id", requestId);
 
   if (rawPreview.length > 0 && preview.keys.length > 0) {

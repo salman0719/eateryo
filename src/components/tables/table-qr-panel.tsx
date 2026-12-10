@@ -3,20 +3,9 @@
 /**
  * Printable table cards for one restaurant.
  *
- * One QR code per table, not per menu: when the restaurant has claimed its
- * `/r/<slug>` link, every code encodes `{origin}/r/<slug>/t/<label>` — the
- * table landing that shows every currently-open menu, so a scanned code
- * works on any phone. The panel has two homes: the
- * restaurant-level Tables tab (`context="restaurant"`, the canonical one)
- * and a menu editor (`context="menu"`), where it is only the fallback for a
- * menu that exists only in this browser.
- *
- * Fallbacks preserve the older flows: a browser-only menu keeps the
- * `{origin}/order?menu=<menuId>&table=<label>` codes (this device's storage
- * only), and an account menu the panel cannot resolve right now keeps its
- * own public `/r/<restaurant>/m/<menu>/order` code. Per-menu codes are
- * currently switched off (see ENABLE_MENU_QR_LINKS below) — the generation
- * code stays so they can be re-enabled.
+ * One QR code per table: every code encodes the café origin +
+ * `?mode=table&table=<label>` — the table landing that shows every
+ * currently-open menu, so a scanned code works on any phone.
  *
  * Claiming is one tap for the owner; staff see cards but never the claim
  * button. Codes are generated in the browser (no third-party image API);
@@ -26,8 +15,6 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
-import type { MenuDocument } from "@/features/menu/schema";
-import { fetchServerMenu } from "@/features/menus/sync";
 import { SyncError } from "@/features/menus/sync";
 import {
   defaultTableLabels,
@@ -36,61 +23,31 @@ import {
   MAX_TABLE_LABEL_LENGTH,
   MAX_TABLES,
   normalizeTableLabel,
-  publicTableOrderUrl,
-  restaurantTableUrl,
+  cafeTableUrl,
   sanitizeTableLabels,
-  tableOrderUrl,
 } from "@/features/orders/table-links";
-import { ensureRestaurantLink, fetchRestaurantLink } from "@/features/tables/client";
+import { ensureRestaurantLink } from "@/features/tables/client";
+import type { RestaurantLinkState } from "@/features/tables/use-restaurant-link";
 
 const COUNT_STORAGE_KEY = "table-qr-count";
 const PREFIX_STORAGE_KEY = "table-qr-prefix";
 const LABELS_STORAGE_KEY = "table-qr-labels";
 const CUSTOM_FLAG_KEY = "table-qr-custom";
 
-/**
- * Kill switch for per-menu table codes from the menu editor's Table QR view.
- * The direction is one code per table scoped to the restaurant
- * (`/r/<slug>/t/<label>`, printed from the Tables tab), so the per-menu
- * codes (`/order?menu=…` and `/r/…/m/…/order`) are disabled for now. Nothing
- * is removed: flip this back to `true` to re-enable the menu-page codes.
- */
-const ENABLE_MENU_QR_LINKS: boolean = false;
-
-type TableQrPanelProps =
-  | {
-      /** Menu editor: codes fall back to this menu when no restaurant link is live. */
-      context: "menu";
-      doc: MenuDocument;
-      /** This menu's own public address; the fallback code target when no table link is live. */
-      publicRestaurantSlug?: string | null;
-      publicSlug?: string | null;
-      menuId: string;
-      syncMode: "local" | "account";
-      canManage?: boolean;
-    }
-  | {
-      /** Tables tab: the cards belong to the restaurant, never to one menu. */
-      context: "restaurant";
-      restaurantId: string;
-      restaurantName: string;
-      /** Owners may claim the link; staff print cards but never claim it. */
-      isOwner: boolean;
-    };
+interface TableQrPanelProps {
+  restaurantId: string;
+  restaurantName: string;
+  /** Owners may claim the link; staff print cards but never claim it. */
+  isOwner: boolean;
+  /** Resolved once by the Tables tab and shared with the share rows. */
+  link: RestaurantLinkState;
+}
 
 interface TableCode {
   label: string;
   url: string;
   dataUrl: string;
 }
-
-type LinkState =
-  | { status: "local" }
-  | { status: "loading" }
-  | { status: "legacy" }
-  | { status: "unclaimed"; restaurantId: string; restaurantName: string; isOwner: boolean }
-  | { status: "live"; restaurantName: string; slug: string }
-  | { status: "unavailable"; message: string };
 
 function readStored(key: string, fallback: string): string {
   if (typeof window === "undefined") return fallback;
@@ -109,25 +66,12 @@ function writeStored(key: string, value: string) {
   }
 }
 
-export function TableQrPanel(props: TableQrPanelProps) {
-  // One panel, two homes: the Tables tab knows its restaurant up front,
-  // while a menu editor has to resolve it from the open menu.
-  const doc = props.context === "menu" ? props.doc : null;
-  const menuId = props.context === "menu" ? props.menuId : null;
-  const publicSlug = props.context === "menu" ? (props.publicSlug ?? null) : null;
-  const publicRestaurantSlug =
-    props.context === "menu" ? (props.publicRestaurantSlug ?? null) : null;
-  const syncMode: "local" | "account" = props.context === "menu" ? props.syncMode : "account";
-  const canManage = props.context === "menu" ? (props.canManage ?? true) : props.isOwner;
-  const restaurantId = props.context === "restaurant" ? props.restaurantId : null;
-  const restaurantName = props.context === "restaurant" ? props.restaurantName : null;
-  const isOwner = props.context === "restaurant" ? props.isOwner : false;
-  /** Table names are a venue preference, so the Tables tab scopes them. */
-  const storageSuffix = restaurantId ? `:${restaurantId}` : "";
-  const countKey = `${COUNT_STORAGE_KEY}${storageSuffix}`;
-  const prefixKey = `${PREFIX_STORAGE_KEY}${storageSuffix}`;
-  const labelsKey = `${LABELS_STORAGE_KEY}${storageSuffix}`;
-  const customFlagKey = `${CUSTOM_FLAG_KEY}${storageSuffix}`;
+export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: TableQrPanelProps) {
+  /** Table names are a venue preference, so storage is scoped per restaurant. */
+  const countKey = `${COUNT_STORAGE_KEY}:${restaurantId}`;
+  const prefixKey = `${PREFIX_STORAGE_KEY}:${restaurantId}`;
+  const labelsKey = `${LABELS_STORAGE_KEY}:${restaurantId}`;
+  const customFlagKey = `${CUSTOM_FLAG_KEY}:${restaurantId}`;
 
   // Origin is only available in the browser; codes are generated after mount,
   // so the server-rendered shell never depends on it.
@@ -160,125 +104,27 @@ export function TableQrPanel(props: TableQrPanelProps) {
   /** The card name being renamed inline; while set, printing is paused. */
   const [editingLabel, setEditingLabel] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  const [linkState, setLinkState] = useState<LinkState>(
-    restaurantId || syncMode === "account" ? { status: "loading" } : { status: "local" }
-  );
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
   const labels = custom ?? defaultTableLabels(count, prefix.trim());
   const focusedLabel = labels.includes(focusLabel) ? focusLabel : null;
   const visibleCodes = focusedLabel ? codes.filter((code) => code.label === focusedLabel) : codes;
 
-  // Resolve the restaurant link. The Tables tab is handed the restaurant id;
-  // a menu editor walks menu → restaurant → `/r/<slug>`. Anything the menu
-  // context cannot resolve keeps the older per-menu codes (the `legacy`
-  // path) so printing never dead-ends offline.
-  useEffect(() => {
-    if (restaurantId) {
-      let cancelled = false;
-      void (async () => {
-        try {
-          const link = await fetchRestaurantLink(restaurantId);
-          if (cancelled) return;
-          if (link.slug) {
-            setLinkState({ status: "live", restaurantName: link.name, slug: link.slug });
-          } else {
-            setLinkState({
-              status: "unclaimed",
-              restaurantId: link.id,
-              restaurantName: link.name,
-              isOwner,
-            });
-          }
-        } catch (loadError: unknown) {
-          if (cancelled) return;
-          setLinkState({
-            status: "unavailable",
-            message:
-              loadError instanceof SyncError ? loadError.message : "Could not reach the account.",
-          });
-        }
-      })();
-      return () => {
-        cancelled = true;
-      };
-    }
-    if (syncMode !== "account") return;
-    let cancelled = false;
-    (async () => {
-      try {
-        if (!menuId) {
-          if (!cancelled) setLinkState({ status: "legacy" });
-          return;
-        }
-        // The menu names its own café, so this resolves it without reading the
-        // account's restaurant list here.
-        const summary = await fetchServerMenu(menuId);
-        const link = await fetchRestaurantLink(summary.restaurantId);
-        if (cancelled) return;
-        if (link.slug) {
-          setLinkState({ status: "live", restaurantName: link.name, slug: link.slug });
-        } else {
-          setLinkState({
-            status: "unclaimed",
-            restaurantId: link.id,
-            restaurantName: link.name,
-            isOwner: summary.access.capabilities.includes("tables.link"),
-          });
-        }
-      } catch (loadError: unknown) {
-        if (cancelled) return;
-        if (
-          loadError instanceof SyncError &&
-          (loadError.code === "not_found" ||
-            loadError.code === "forbidden" ||
-            loadError.code === "unauthorized")
-        ) {
-          // This menu is out of this account's reach right now: the per-menu
-          // fallback is the honest answer, not a network error.
-          setLinkState({ status: "legacy" });
-          return;
-        }
-        setLinkState({
-          status: "unavailable",
-          message:
-            loadError instanceof SyncError ? loadError.message : "Could not reach the account.",
-        });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-    // publicSlug intentionally excluded: resolving the restaurant must not
-    // depend on this menu's publication state.
-  }, [restaurantId, isOwner, syncMode, menuId]);
-
-  const tableSlug = linkState.status === "live" ? linkState.slug : null;
-  const cardEyebrow =
-    linkState.status === "live" || linkState.status === "unclaimed"
-      ? linkState.restaurantName
-      : (doc?.title ?? restaurantName ?? "");
+  const tableSlug = link.status === "live" ? link.slug : null;
+  const cardEyebrow = link.name ?? restaurantName;
 
   useEffect(() => {
-    if (!origin) return;
-    // The Tables tab has no per-menu fallback: until the link is claimed
-    // there is nothing honest to encode.
-    if (restaurantId && !tableSlug) return;
+    if (!origin || !tableSlug) return;
     let cancelled = false;
-    const labels = custom ?? defaultTableLabels(count, prefix.trim());
+    const names = custom ?? defaultTableLabels(count, prefix.trim());
     Promise.all(
-      labels.map(async (label) => {
-        // Per-menu codes are switched off (ENABLE_MENU_QR_LINKS): only a live
-        // restaurant link encodes cards from a menu page. The per-menu
-        // branches stay so the flow can be re-enabled.
-        const url = tableSlug
-          ? restaurantTableUrl(origin, tableSlug, label)
-          : ENABLE_MENU_QR_LINKS && publicSlug && publicRestaurantSlug
-            ? publicTableOrderUrl(origin, publicRestaurantSlug, publicSlug, label)
-            : ENABLE_MENU_QR_LINKS && menuId
-              ? tableOrderUrl(origin, menuId, label)
-              : null;
-        if (!url) return null;
+      names.map(async (label) => {
+        const url = cafeTableUrl(
+          origin,
+          tableSlug,
+          label,
+          process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
+        );
         const dataUrl = await QRCode.toDataURL(url, {
           width: 320,
           margin: 1,
@@ -291,7 +137,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
       })
     )
       .then((result) => {
-        if (!cancelled) setCodes(result.filter((code): code is TableCode => code !== null));
+        if (!cancelled) setCodes(result);
       })
       .catch(() => {
         if (!cancelled) setError("Could not generate the QR codes in this browser.");
@@ -299,17 +145,7 @@ export function TableQrPanel(props: TableQrPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [
-    origin,
-    count,
-    prefix,
-    custom,
-    menuId,
-    publicSlug,
-    publicRestaurantSlug,
-    tableSlug,
-    restaurantId,
-  ]);
+  }, [origin, count, prefix, custom, tableSlug]);
 
   useEffect(() => {
     if (custom) {
@@ -318,14 +154,14 @@ export function TableQrPanel(props: TableQrPanelProps) {
     }
   }, [custom, labelsKey, customFlagKey]);
 
-  async function handleClaim(restaurantId: string, restaurantName: string) {
+  async function handleClaim() {
     if (claiming) return;
     setClaiming(true);
     setClaimError(null);
     try {
-      const link = await ensureRestaurantLink(restaurantId, restaurantName);
-      if (link.slug) {
-        setLinkState({ status: "live", restaurantName: link.name, slug: link.slug });
+      const claimed = await ensureRestaurantLink(restaurantId, restaurantName);
+      if (claimed.slug) {
+        link.refresh();
       } else {
         setClaimError("The link could not be claimed. Try again.");
       }
@@ -388,33 +224,24 @@ export function TableQrPanel(props: TableQrPanelProps) {
     });
   }
 
-  const resolvingLink = linkState.status === "loading";
-  /**
-   * Per-menu codes are switched off (see ENABLE_MENU_QR_LINKS): on a menu
-   * page with no live restaurant link there is nothing honest to encode, so
-   * the sheet is replaced with a pointer to the Tables tab.
-   * Restaurant-scoped cards (`tableSlug`) are unaffected.
-   */
-  const menuLinksDisabled =
-    !ENABLE_MENU_QR_LINKS && props.context === "menu" && !tableSlug && !resolvingLink;
-
   return (
     <div className="flex flex-col gap-4">
-      {linkState.status === "unclaimed" ? (
+      {link.status === "unclaimed" ? (
         <div className="rounded-2xl border border-warning-300 bg-warning-50/70 p-5 text-center">
           <p className="text-base font-bold text-ink-900">
-            One link for every table at {linkState.restaurantName}
+            One link for every table at {link.name ?? restaurantName}
           </p>
           <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-ink-600">
             Table cards point at your restaurant link —{" "}
-            <code className="rounded bg-surface-base px-1.5 py-0.5">/r/…/t/3</code> — where diners
-            see every menu that is open right now. Claim it once, then print the cards below.
+            <code className="rounded bg-surface-base px-1.5 py-0.5">?mode=table&table=3</code> —
+            where diners see every menu that is open right now. Claim it once, then print the cards
+            below.
           </p>
-          {linkState.isOwner && canManage ? (
+          {isOwner ? (
             <>
               <button
                 type="button"
-                onClick={() => void handleClaim(linkState.restaurantId, linkState.restaurantName)}
+                onClick={() => void handleClaim()}
                 disabled={claiming}
                 className="mt-3 rounded-full bg-accent-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
@@ -436,30 +263,19 @@ export function TableQrPanel(props: TableQrPanelProps) {
             </p>
           )}
         </div>
-      ) : restaurantId && !tableSlug ? (
+      ) : !tableSlug ? (
         <p
           data-print-hide
-          role={linkState.status === "unavailable" ? "alert" : "status"}
+          role={link.status === "unavailable" ? "alert" : "status"}
           className={
-            linkState.status === "unavailable"
+            link.status === "unavailable"
               ? "rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-xs leading-5 text-warning-900"
               : "text-xs text-ink-500"
           }
         >
-          {linkState.status === "loading"
+          {link.status === "loading"
             ? "Finding your restaurant link…"
-            : linkState.status === "unavailable"
-              ? `${linkState.message} Table cards need the restaurant link — try again when you're back online.`
-              : "Table cards will appear here once the restaurant link is live."}
-        </p>
-      ) : menuLinksDisabled ? (
-        <p
-          data-print-hide
-          className="rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-xs leading-5 text-warning-900"
-        >
-          <span className="font-bold">Table codes moved.</span> This menu no longer prints its own
-          table cards — print them from the Tables tab instead, where one code per table covers the
-          whole restaurant.
+            : `${link.message} Table cards need the restaurant link — try again when you're back online.`}
         </p>
       ) : (
         <>
@@ -542,40 +358,11 @@ export function TableQrPanel(props: TableQrPanelProps) {
           </div>
 
           <p data-print-hide className="text-xs leading-5 text-ink-500">
-            Showing one table makes a single large card for demos — only that card prints.{" "}
-            {resolvingLink ? (
-              <>Finding your restaurant link…</>
-            ) : tableSlug ? (
-              <>
-                Each code opens this table&apos;s page with every open menu — lunch, dinner, bar,
-                all on one screen. The page comes from the server, so the cards work on any phone —
-                nothing needs to be installed, and every order lands on your Orders board within
-                seconds.
-              </>
-            ) : publicSlug ? (
-              <>
-                Each code opens this menu&apos;s live ordering page for one table. The menu comes
-                from the server, so the cards work on any phone — nothing needs to be installed, and
-                every order lands on your Orders board within seconds.
-              </>
-            ) : (
-              <>
-                Each code opens the ordering screen for one table. This menu lives only in this
-                browser, so the codes work on this device (or wherever this browser storage is
-                available). Move the menu to your account to print cards that work on any phone.
-              </>
-            )}
+            Showing one table makes a single large card for demos — only that card prints. Each code
+            opens this table&apos;s page with every open menu — lunch, dinner, bar, all on one
+            screen. The page comes from the server, so the cards work on any phone — nothing needs
+            to be installed, and every order lands on your Orders board within seconds.
           </p>
-
-          {linkState.status === "unavailable" && (
-            <p
-              data-print-hide
-              className="rounded-2xl border border-warning-200 bg-warning-50 px-4 py-3 text-xs leading-5 text-warning-900"
-            >
-              {linkState.message} Showing this menu&apos;s own codes below — claim the restaurant
-              link when you&apos;re back online for one code per table.
-            </p>
-          )}
 
           <p
             data-print-hide
@@ -659,11 +446,9 @@ export function TableQrPanel(props: TableQrPanelProps) {
                   className={focusedLabel ? "h-64 w-64" : "h-44 w-44"}
                 />
                 <p className="text-[10px] leading-4 text-ink-500">Scan to order</p>
-                {(tableSlug || publicSlug) && (
-                  <p className="text-[10px] font-medium leading-4 break-all text-ink-600">
-                    {displayTableUrl(code.url)}
-                  </p>
-                )}
+                <p className="text-[10px] font-medium leading-4 break-all text-ink-600">
+                  {displayTableUrl(code.url)}
+                </p>
                 {focusedLabel && (
                   <a
                     data-print-hide
