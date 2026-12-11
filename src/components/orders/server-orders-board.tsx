@@ -34,6 +34,8 @@ import {
 import { formatPreviewPrice } from "@/features/menu/preview-utils";
 import { SyncError } from "@/features/menus/sync";
 import { formatTableLabel } from "@/features/orders/table-links";
+import { useWorkspace } from "@/features/tenancy/workspace-context";
+import { useNavigation } from "@/features/navigation/navigation-context";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { KanbanBoard } from "@/components/orders/kanban-board";
 import { boardPickupEstimate, fetchPickupPrefs } from "@/features/pickup/client";
@@ -102,6 +104,15 @@ function errorMessage(error: unknown): string {
 
 export function ServerOrdersBoard() {
   const { confirm, dialog } = useConfirm();
+  const { navigate } = useNavigation();
+  const workspace = useWorkspace();
+  /**
+   * The table cards moved into Settings, so the header keeps one shortcut for
+   * the people who print every day. It uses the same gate as the old Tables
+   * tab: a shift that could never print is spared a button the page would
+   * only ask them to hand to the owner.
+   */
+  const canPrintCards = workspace.can("tables.print") || workspace.can("tables.link");
   // The poller lives in the app-wide monitor (shared cursor with the tab
   // badge and toasts); the board only guards its own optimistic writes.
   const {
@@ -319,6 +330,15 @@ export function ServerOrdersBoard() {
               />
             </span>
           </button>
+          {canPrintCards && (
+            <button
+              type="button"
+              onClick={() => navigate({ screen: "settings", tab: "tables-qr" })}
+              className="rounded-full border border-line-300 px-4 py-1.5 text-sm font-medium text-ink-700 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+            >
+              Print table cards
+            </button>
+          )}
           <button
             type="button"
             onClick={() => refresh()}
@@ -432,11 +452,20 @@ export function ServerOrdersBoard() {
       ) : orders.length === 0 && !error ? (
         <GuidanceCard
           title="No orders yet"
-          steps={[
-            "Print your table cards from the Tables tab.",
-            "Scan one with a phone and place a real order — it shows up here within seconds.",
-          ]}
-          action={{ href: "/tables", label: "Go to Tables" }}
+          steps={
+            canPrintCards
+              ? [
+                  "Print your table cards from Settings → Tables & QR.",
+                  "Scan one with a phone and place a real order — it shows up here within seconds.",
+                ]
+              : [
+                  "Ask the owner to print table cards from Settings → Tables & QR.",
+                  "Scan one with a phone and place a real order — it shows up here within seconds.",
+                ]
+          }
+          action={
+            canPrintCards ? { href: "/settings#tables-qr", label: "Open Tables & QR" } : undefined
+          }
         />
       ) : (
         <>

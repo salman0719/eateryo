@@ -6,15 +6,17 @@ import type { MouseEvent } from "react";
  *
  * An empty state that only *describes* where to go leaves the user hunting
  * for the tab it mentioned, so every card spells out the steps in order and
- * always carries a link to the place where the first step actually happens —
- * a guidance card with no button is a dead end.
+ * normally carries a link to the place where the first step actually happens.
+ * The action is optional for the one case where the reader cannot act: a
+ * staff shift that may not print still gets the steps, without a button that
+ * would only be refused.
  */
 interface GuidanceCardProps {
   title: string;
   /** The steps to get unstuck, in the order the owner should take them. */
   steps: readonly string[];
-  /** Where the first step happens. Always a link, never prose only. */
-  action: { href: string; label: string };
+  /** Where the first step happens. Omitted when this reader cannot take it. */
+  action?: { href: string; label: string };
 }
 
 /**
@@ -50,13 +52,15 @@ export function GuidanceCard({ title, steps, action }: GuidanceCardProps) {
           </li>
         ))}
       </ol>
-      <a
-        href={action.href}
-        onClick={(event) => navigateInApp(event, action.href)}
-        className="mt-4 inline-block rounded-full bg-accent-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
-      >
-        {action.label}
-      </a>
+      {action ? (
+        <a
+          href={action.href}
+          onClick={(event) => navigateInApp(event, action.href)}
+          className="mt-4 inline-block rounded-full bg-accent-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+        >
+          {action.label}
+        </a>
+      ) : null}
     </div>
   );
 }

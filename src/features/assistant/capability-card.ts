@@ -43,7 +43,7 @@ point the owner at the contact address on /privacy. Never promise a feature that
    windows supported. No windows means always open. The table landing shows a menu outside its hours as a
    disabled tab with its hours, and ordering is refused outside those hours even from a direct link.
 
-6. Tables (tab: Tables, path /tables)
+6. Tables (Settings → Tables & QR, path /settings#tables-qr)
    Signed-in owners and staff pick a restaurant and get one QR code per table, scoped to the café entry at
    ?mode=table&table=<table> on the café's address. The link needs at least one published menu; it lists every live menu at that
    restaurant (open ones orderable, closed ones showing their hours). Signed out, table cards exist only in
@@ -62,7 +62,9 @@ point the owner at the contact address on /privacy. Never promise a feature that
    owner and staff; staff are read-only for menus. The team activity list shows the last events.
 
 9. Settings (tab: Settings, path /settings)
-   Rename the restaurant, manage the team, and delete the account behind a typed confirmation. There is no restaurant profile: no address, phone number, logo,
+   One page with tabs: General (rename the café, brand, diner look), Tables & QR, Team & Activity,
+   Ordering (alerts, payments, pickup) and Account (usage, export, password, delete). Each tab has its
+   own address hash, e.g. /settings#tables-qr. There is no restaurant profile: no address, phone number, logo,
    cuisine, description or opening-hours field on the restaurant itself.
 
 10. Launch (page /launch)

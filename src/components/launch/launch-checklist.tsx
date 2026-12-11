@@ -43,11 +43,12 @@ type CafeState =
   | { kind: "ready"; status: LaunchStatus };
 
 function stepHref(step: LaunchStep): string {
-  // Table cards belong to the restaurant, not to a menu: the Tables tab is
-  // the only place that can print them for every open menu at once.
-  if (step.id === "cards") return "/tables";
+  // Table cards belong to the restaurant, not to a menu: the Tables & QR tab
+  // in Settings is the only place that can print them for every open menu at
+  // once.
+  if (step.id === "cards") return "/settings#tables-qr";
   // Orders start at a table card, which is printed from the same tab.
-  if (step.id === "order") return "/tables";
+  if (step.id === "order") return "/settings#tables-qr";
   return "/";
 }
 
@@ -58,11 +59,11 @@ function stepActionLabel(step: LaunchStep): string {
     case "review":
       return "Open the editor";
     case "cards":
-      return "Open Tables";
+      return "Open Tables & QR";
     case "publish":
       return "Publish";
     case "order":
-      return "Open Tables";
+      return "Open Tables & QR";
   }
 }
 

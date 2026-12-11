@@ -326,7 +326,7 @@ export function PublishWizard({
               <h2 className="text-sm font-semibold text-ink-900">Next: print a table card</h2>
               <p className="mt-1 text-xs leading-5 text-ink-600">
                 One QR per table — each card orders for its table across every open menu. They print
-                from the Tables tab.
+                from Settings → Tables &amp; QR.
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
