@@ -57,6 +57,15 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: securityHeaders }];
   },
+  /**
+   * Tables moved into Settings, so the old address is a permanent signpost to
+   * the QR tab. It lives here rather than in a page: a config redirect is a
+   * real HTTP redirect on first load, and in-app navigation already maps the
+   * path in `parseAppRoute`.
+   */
+  async redirects() {
+    return [{ source: "/tables", destination: "/settings#tables-qr", permanent: false }];
+  },
   // Every screen URL is a real route (src/app/menus, …) that server-renders
   // the right shell — rewrites to "/" made hard loads flash the capture
   // screen first, since "/" is prerendered as one static page.

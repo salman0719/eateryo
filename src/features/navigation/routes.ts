@@ -2,20 +2,42 @@ import type { SessionState } from "@/features/session/state";
 import type { Capability } from "@/features/tenancy/permissions";
 
 export type AppScreen =
-  "capture" | "library" | "orders" | "assistant" | "tables" | "settings" | "editor" | "item";
+  "capture" | "library" | "orders" | "assistant" | "settings" | "editor" | "item";
 
 /**
  * The surface shown for an open menu: the edit workspace, the compact
  * reorder list, the customer preview, or the publish wizard (R1). Table QR
- * cards moved to the Tables tab (R0), so there is no `qr`
- * mode. Each mode has its own deep-linkable URL.
+ * cards live in Settings (Tables & QR), not in the editor, so there is no
+ * `qr` mode. Each mode has its own deep-linkable URL.
  */
 export type EditorMode = "edit" | "reorder" | "preview" | "publish";
 
 export type AppRoute =
-  | { screen: "capture" | "library" | "orders" | "assistant" | "tables" | "settings" }
+  | { screen: "capture" | "library" | "orders" | "assistant" }
+  | { screen: "settings"; tab?: SettingsTab }
   | { screen: "editor"; menuId: string; mode: EditorMode }
   | { screen: "item"; menuId: string; itemId: string };
+
+/**
+ * The Settings hub's tabs, in display order. Tables moved in here when the
+ * top-level Tables tab was dissolved, so the tab is part of the address and
+ * an old `/tables` bookmark (`/settings#tables-qr`) still lands on the cards.
+ */
+export const SETTINGS_TABS = [
+  "general",
+  "tables-qr",
+  "team-activity",
+  "ordering",
+  "account",
+] as const;
+
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+/** Read a tab from a URL hash; anything unknown (or absent) is General. */
+export function settingsTabFromHash(hash: string): SettingsTab {
+  const value = hash.replace(/^#/, "");
+  return (SETTINGS_TABS as readonly string[]).includes(value) ? (value as SettingsTab) : "general";
+}
 
 /** The menu a route names: the editor's menu, or the one an item belongs to. */
 export function routeMenuId(route: AppRoute): string | null {
@@ -97,8 +119,13 @@ export function parseAppRoute(input: string | URL): AppRoute {
   if (url.pathname === "/menus") return { screen: "library" };
   if (url.pathname === "/orders") return { screen: "orders" };
   if (url.pathname === "/assistant") return { screen: "assistant" };
-  if (url.pathname === "/tables") return { screen: "tables" };
-  if (url.pathname === "/settings") return { screen: "settings" };
+  // Tables live inside Settings now: an old `/tables` link lands on the QR tab.
+  if (url.pathname === "/tables") return { screen: "settings", tab: "tables-qr" };
+  if (url.pathname === "/settings") {
+    return url.hash
+      ? { screen: "settings", tab: settingsTabFromHash(url.hash) }
+      : { screen: "settings" };
+  }
 
   const selection = menuSelectionFromPathname(url.pathname);
   if (selection?.itemId) {
@@ -111,7 +138,7 @@ export function parseAppRoute(input: string | URL): AppRoute {
   return { screen: "capture" };
 }
 
-export type AppSectionId = "capture" | "library" | "orders" | "assistant" | "tables" | "settings";
+export type AppSectionId = "capture" | "library" | "orders" | "assistant" | "settings";
 
 /**
  * One section of the shell and the capability that opens it.
@@ -176,20 +203,12 @@ export const APP_SECTIONS = [
     why: "Guided fixes and answers",
   },
   {
-    id: "tables",
-    label: "Tables",
-    capabilities: ["tables.print", "tables.link"],
-    phone: "more",
-    moreRank: 10,
-    why: "QR cards per table",
-  },
-  {
     id: "settings",
     label: "Settings",
     capabilities: ["settings.read"],
     phone: "more",
     moreRank: 30,
-    why: "Restaurant · Team · Usage",
+    why: "Restaurant · Tables · Team · Usage",
   },
 ] as const satisfies readonly AppSection[];
 
@@ -239,11 +258,11 @@ export function shellColumnVisible(input: { sessionState: SessionState }): boole
 }
 
 /**
- * R0 phone nav: the bottom tab bar pins the sections marked `bar`, so the
- * R0.3 order monitor keeps a persistent home for its badge. Everything else
- * lives in the More sheet, led by Tables. Derived from the filtered list, so
- * a hidden section cannot survive in either renderer; the glyphs come from
- * the shared icon set in the shell, so this stays pure data tests can pin.
+ * Phone nav: the bottom tab bar pins the sections marked `bar`, so the order
+ * monitor keeps a persistent home for its badge. Everything else lives in the
+ * More sheet (Assistant, then Settings). Derived from the filtered list, so a
+ * hidden section cannot survive in either renderer; the glyphs come from the
+ * shared icon set in the shell, so this stays pure data tests can pin.
  */
 export interface PhoneTab {
   id: AppSectionId;
@@ -263,10 +282,9 @@ export interface MoreSheetRow {
 }
 
 /**
- * More-sheet rows in display order: Tables first (R0 promotes tables over
- * orders everywhere — Orders already has its tab), then the Assistant, then
- * Settings. The Settings blurb names Usage so the moved allowance panel
- * stays discoverable.
+ * More-sheet rows in display order: the Assistant, then Settings. Tables is
+ * not a destination any more — it is a tab inside Settings, which the blurb
+ * names along with Usage so both moved panels stay discoverable.
  */
 export function moreSheetRows(sections: readonly AppSection[]): MoreSheetRow[] {
   return sections
@@ -307,10 +325,8 @@ export function appRouteHref(route: AppRoute): string {
       return "/orders";
     case "assistant":
       return "/assistant";
-    case "tables":
-      return "/tables";
     case "settings":
-      return "/settings";
+      return route.tab ? `/settings#${route.tab}` : "/settings";
     case "editor": {
       const menuPath = `/menus/${encodeURIComponent(route.menuId)}`;
       return route.mode === "edit" ? menuPath : `${menuPath}/${route.mode}`;

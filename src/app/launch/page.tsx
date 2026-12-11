@@ -23,7 +23,7 @@ const WHAT_YOU_GET = [
   },
   {
     title: "QR codes for every table",
-    body: "Print one card per table from the Tables tab. Scanning it opens the table's menus and the order screen for that table — no app to install.",
+    body: "Print one card per table from Settings → Tables & QR. Scanning it opens the table's menus and the order screen for that table — no app to install.",
   },
   {
     title: "Orders that reach the counter",

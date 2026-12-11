@@ -362,7 +362,7 @@ export function PublishPanel({ signedIn, controls, draftDoc, onStartWizard }: Pu
       {loaded && !status && !error && (
         <p className="mt-2 text-xs leading-5 text-ink-600">
           This menu has never been published. Publishing makes it orderable at your tables — print a
-          table card from the Tables tab and diners can order from it.
+          table card from Settings → Tables & QR and diners can order from it.
         </p>
       )}
 

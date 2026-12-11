@@ -100,7 +100,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       if (flushCurrent) flushFor(next);
       if (typeof window !== "undefined") {
         const nextHref = appRouteHref(next);
-        const currentHref = window.location.pathname + window.location.search;
+        // The hash is part of the address (the Settings tab lives in it), so
+        // re-clicking the open tab must compare equal and write nothing.
+        const currentHref =
+          window.location.pathname + window.location.search + window.location.hash;
         const write = historyWriteFor({ currentHref, nextHref, replace });
         if (write === "replace") window.history.replaceState(null, "", nextHref);
         else if (write === "push") window.history.pushState(null, "", nextHref);
@@ -114,7 +117,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   // Follow every URL change the app did not make. Subscribing to the pathname
   // as well as `popstate` matters because a `<Link>` push whose target page
   // component is already mounted swaps nothing — without this the URL moves
-  // while the screen stays on the old one.
+  // while the screen stays on the old one. `hashchange` covers the one state
+  // that lives only in the fragment (the Settings hub's tab): a typed
+  // `/settings#tables-qr` or a back step between tabs lands on that tab.
   useEffect(() => {
     const syncFromLocation = () => {
       const next = parseAppRoute(window.location.href);
@@ -123,7 +128,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     };
     syncFromLocation();
     window.addEventListener("popstate", syncFromLocation);
-    return () => window.removeEventListener("popstate", syncFromLocation);
+    window.addEventListener("hashchange", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("hashchange", syncFromLocation);
+    };
   }, [pathname, apply, flushFor]);
 
   const markMissingPublish = useCallback((menuId: string) => {

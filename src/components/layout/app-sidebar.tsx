@@ -8,7 +8,6 @@ import {
   BookIcon,
   CameraIcon,
   ChecklistIcon,
-  GridIcon,
   PanelLeftIcon,
   ReceiptIcon,
   SlidersIcon,
@@ -78,8 +77,6 @@ function SectionIcon({ id, size = 18 }: { id: AppSectionId; size?: number }) {
       return <ReceiptIcon size={size} />;
     case "assistant":
       return <SparkleIcon size={size} />;
-    case "tables":
-      return <GridIcon size={size} />;
     case "settings":
       return <SlidersIcon size={size} />;
   }

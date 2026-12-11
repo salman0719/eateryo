@@ -9,7 +9,6 @@ import { CapturePage, type CaptureView } from "@/components/pages/capture-page";
 import { MenusPage } from "@/components/pages/menus-page";
 import { OrdersPage } from "@/components/pages/orders-page";
 import { SettingsPage } from "@/components/pages/settings-page";
-import { TablesPage } from "@/components/pages/tables-page";
 import { PasswordNudgeBanner } from "@/components/auth/password-nudge-banner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { HeightReveal } from "@/components/ui/height-reveal";
@@ -134,7 +133,7 @@ export function AppShell() {
   } = useLibrary();
   const screen: AppScreen = route.screen === "item" ? "editor" : route.screen;
   const selectedItemId = route.screen === "item" ? route.itemId : null;
-  /** R0 phone nav: the More sheet (Tables · Assistant · Settings). */
+  /** Phone nav: the More sheet (Assistant · Settings · Launch checklist). */
   const [moreOpen, setMoreOpen] = useState(false);
   /**
    * The launch checklist's progress for the sidebar row. `accountKey` travels
@@ -672,7 +671,7 @@ export function AppShell() {
         restaurantsLoading={restaurantsLoading}
         onPublished={handleWizardPublished}
         onBack={options.onBack}
-        onOpenTables={() => navigate({ screen: "tables" })}
+        onOpenTables={() => navigate({ screen: "settings", tab: "tables-qr" })}
         onOpenEditor={() => navigate({ screen: "editor", menuId: doc.id, mode: "edit" })}
         onSkip={options.onSkip}
         showJourney={options.showJourney}
@@ -905,20 +904,15 @@ export function AppShell() {
   // render -> effect sequence is unchanged.
 
   // Signed out is capture-only (plus the library working set and the editor
-  // for anonymous drafts): orders/tables/settings/assistant need an account,
-  // so a signed-out visitor who lands on one (typed URL, old bookmark)
-  // goes back to capture. Runs every render by design; the guard goes
-  // quiet once the screen moves on, and stays inert while the session read is
-  // unanswered (015): unknown is not signed out.
+  // for anonymous drafts): orders/settings/assistant need an account, so a
+  // signed-out visitor who lands on one (typed URL, old bookmark) goes back
+  // to capture. Runs every render by design; the guard goes quiet once the
+  // screen moves on, and stays inert while the session read is unanswered
+  // (015): unknown is not signed out.
   useEffect(() => {
     if (sessionState === "signed-out") {
       const guarded = route.screen;
-      if (
-        guarded === "assistant" ||
-        guarded === "orders" ||
-        guarded === "tables" ||
-        guarded === "settings"
-      ) {
+      if (guarded === "assistant" || guarded === "orders" || guarded === "settings") {
         navigate({ screen: "capture" }, { replace: true });
       }
     }
@@ -1366,8 +1360,6 @@ export function AppShell() {
           onBackToCapture={() => navigate({ screen: "capture" })}
         />
       )}
-
-      {screen === "tables" && <TablesPage />}
 
       {screen === "settings" && <SettingsPage />}
 

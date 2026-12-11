@@ -25,8 +25,8 @@ function ownerSections(overrides: Partial<SectionAccess> = {}) {
  * browser harness in this repo (verified: no Playwright/Puppeteer/jsdom), so
  * layout at 390px is still a manual check; what these pin is the structure
  * that must not silently regress: Orders keeps its tab-bar home for the
- * monitor badge, Tables leads the More sheet, and the Settings blurb keeps
- * naming Usage so the moved panel stays discoverable.
+ * monitor badge, Tables is gone from both surfaces, and the Settings blurb
+ * keeps naming Tables and Usage so the moved panels stay discoverable.
  */
 
 const sessionState = vi.hoisted(() => ({ user: null as unknown }));
@@ -51,21 +51,25 @@ describe("phoneTabs", () => {
     ]);
   });
 
-  it("keeps Tables out of the bar — it lives in the More sheet", () => {
+  it("keeps Tables out of the bar — it is a tab inside Settings", () => {
     expect(phoneTabs(ownerSections()).map((tab) => tab.id)).not.toContain("tables");
   });
 });
 
 describe("moreSheetRows", () => {
-  it("leads with Tables so tables are promoted over orders everywhere", () => {
-    expect(moreSheetRows(ownerSections())[0]?.id).toBe("tables");
-    expect(moreSheetRows(ownerSections({ assistantEnabled: true }))[0]?.id).toBe("tables");
+  it("never offers Tables as a destination", () => {
+    expect(moreSheetRows(ownerSections()).map((row) => row.id)).not.toContain("tables");
   });
 
-  it("ends with Settings and names Usage in its blurb", () => {
+  it("leads with the Assistant once it is released", () => {
+    expect(moreSheetRows(ownerSections({ assistantEnabled: true }))[0]?.id).toBe("assistant");
+  });
+
+  it("ends with Settings and names Tables and Usage in its blurb", () => {
     const rows = moreSheetRows(ownerSections());
     expect(rows[rows.length - 1]).toMatchObject({ id: "settings" });
     expect(rows[rows.length - 1]?.why).toContain("Usage");
+    expect(rows[rows.length - 1]?.why).toContain("Tables");
   });
 
   it("never shows the Assistant signed out, whatever the flag says", () => {

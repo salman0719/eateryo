@@ -46,7 +46,7 @@ function render(overrides: Partial<ShellFrameProps> = {}, child: ReactNode = nul
             { id: "library", label: "My menus" },
             { id: "orders", label: "Orders" },
           ],
-          moreRows: [{ id: "tables", label: "Tables", why: "QR cards per table" }],
+          moreRows: [{ id: "settings", label: "Settings", why: "Restaurant · Tables · Team" }],
           moreOpen: false,
           onToggleMore: () => {},
           onCloseMore: () => {},
