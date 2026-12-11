@@ -2,7 +2,6 @@
 
 import { ShareLinks } from "@/components/tables/share-links";
 import { TableQrPanel } from "@/components/tables/table-qr-panel";
-import { GuidanceCard } from "@/components/ui/guidance-card";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 import { useRestaurantLink } from "@/features/tables/use-restaurant-link";
 
@@ -16,32 +15,17 @@ import { useRestaurantLink } from "@/features/tables/use-restaurant-link";
  *
  * The café is the shell's active membership — this panel keeps no list of its
  * own and offers no second picker, so it cannot disagree with the switcher.
- * The page around it (sign-in prompt, loading, non-owner notice) belongs to
- * Settings, so this renders the tab's contents only.
+ * The page around it (sign-in prompt, loading, no-café guidance, non-owner
+ * notice) belongs to Settings, so this renders the tab's contents only.
  */
 export function TablesQrSettings() {
   const workspace = useWorkspace();
-  const { signedIn, restaurants, active } = workspace;
+  const { signedIn, active } = workspace;
   // One resolution for the whole tab: the share rows and the QR panel read
   // the same answer, so they can never disagree (and the API sees one GET).
   const link = useRestaurantLink(active ? active.restaurantId : null);
 
-  if (!signedIn) return null;
-
-  if (restaurants !== null && restaurants.length === 0) {
-    return (
-      <GuidanceCard
-        title="No restaurant yet"
-        steps={[
-          "Add a menu to your account from My menus — adding it creates the restaurant.",
-          "Come back here to print one card per table.",
-        ]}
-        action={{ href: "/menus", label: "Go to My menus" }}
-      />
-    );
-  }
-
-  if (!active) return null;
+  if (!signedIn || !active) return null;
 
   return (
     <div className="flex flex-col gap-4">
