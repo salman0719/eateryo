@@ -18,9 +18,18 @@ describe("application routes", () => {
   it("parses top-level screen paths", () => {
     expect(parseAppRoute("/menus")).toEqual({ screen: "library" });
     expect(parseAppRoute("/orders")).toEqual({ screen: "orders" });
-    expect(parseAppRoute("/tables")).toEqual({ screen: "tables" });
     expect(parseAppRoute("/settings")).toEqual({ screen: "settings" });
     expect(parseAppRoute("/")).toEqual({ screen: "capture" });
+  });
+
+  it("lands an old /tables link on the Settings QR tab", () => {
+    expect(parseAppRoute("/tables")).toEqual({ screen: "settings", tab: "tables-qr" });
+  });
+
+  it("reads the Settings tab from the hash, defaulting to General", () => {
+    expect(parseAppRoute("/settings#tables-qr")).toEqual({ screen: "settings", tab: "tables-qr" });
+    expect(parseAppRoute("/settings#account")).toEqual({ screen: "settings", tab: "account" });
+    expect(parseAppRoute("/settings#nope")).toEqual({ screen: "settings", tab: "general" });
   });
 
   it("requires an id for a menu editor deep link", () => {
@@ -95,8 +104,8 @@ describe("application routes", () => {
       { screen: "capture" },
       { screen: "library" },
       { screen: "orders" },
-      { screen: "tables" },
       { screen: "settings" },
+      { screen: "settings", tab: "tables-qr" } as const,
       { screen: "editor", menuId: "menu id/&1", mode: "edit" },
       { screen: "editor", menuId: "menu id/&1", mode: "reorder" },
       { screen: "editor", menuId: "menu id/&1", mode: "preview" },

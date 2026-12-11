@@ -44,7 +44,6 @@ describe("availableSections", () => {
       "library",
       "orders",
       "assistant",
-      "tables",
       "settings",
     ]);
   });
@@ -66,20 +65,19 @@ describe("availableSections", () => {
       "library",
       "orders",
       "assistant",
-      "tables",
       "settings",
     ]);
   });
 
-  it("opens Tables with either of its two grants", () => {
-    for (const capability of ["tables.print", "tables.link"] as const) {
-      const sections = availableSections({
-        signedIn: true,
-        can: (grant) => grant === capability,
-        assistantEnabled: false,
-      });
-      expect(sections.map((section) => section.id)).toEqual(["tables"]);
-    }
+  it("has no Tables destination: the cards live in Settings", () => {
+    expect(APP_SECTIONS.map((section) => section.id)).not.toContain("tables");
+    // A membership that can only print table cards gets Settings, not a tab.
+    const printer = availableSections({
+      signedIn: true,
+      can: (grant) => grant === "tables.print" || grant === "tables.link",
+      assistantEnabled: false,
+    });
+    expect(printer.map((section) => section.id)).toEqual([]);
   });
 
   it("is capture-only signed out, whatever this browser holds", () => {

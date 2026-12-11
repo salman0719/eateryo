@@ -114,7 +114,9 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
   // Follow every URL change the app did not make. Subscribing to the pathname
   // as well as `popstate` matters because a `<Link>` push whose target page
   // component is already mounted swaps nothing — without this the URL moves
-  // while the screen stays on the old one.
+  // while the screen stays on the old one. `hashchange` covers the one state
+  // that lives only in the fragment (the Settings hub's tab): a typed
+  // `/settings#tables-qr` or a back step between tabs lands on that tab.
   useEffect(() => {
     const syncFromLocation = () => {
       const next = parseAppRoute(window.location.href);
@@ -123,7 +125,11 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
     };
     syncFromLocation();
     window.addEventListener("popstate", syncFromLocation);
-    return () => window.removeEventListener("popstate", syncFromLocation);
+    window.addEventListener("hashchange", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+      window.removeEventListener("hashchange", syncFromLocation);
+    };
   }, [pathname, apply, flushFor]);
 
   const markMissingPublish = useCallback((menuId: string) => {
