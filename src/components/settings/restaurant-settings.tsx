@@ -14,7 +14,9 @@ import { PickupCard } from "@/components/settings/pickup-card";
 import { TeamActivity } from "@/components/settings/team-activity";
 import { UsagePanel } from "@/components/settings/usage-panel";
 import { GuidanceCard } from "@/components/ui/guidance-card";
+import { ScrollArrowStrip } from "@/components/ui/scroll-arrow-strip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StripTab } from "@/components/ui/strip-tab";
 import {
   addMember,
   createRestaurant,
@@ -129,32 +131,23 @@ export function RestaurantSettings({
     <div className="flex flex-col gap-4">
       <h2 className="text-xl font-bold text-ink-900">Restaurant settings</h2>
 
-      <div
-        role="tablist"
-        aria-label="Settings sections"
-        className="flex flex-wrap gap-1.5 border-b border-line-200 pb-2"
-      >
-        {SETTINGS_TABS.map((id) => {
-          const activeTab = id === tab;
-          return (
-            <button
+      {/*
+      The same strip primitive as the menu editor (ScrollArrowStrip +
+      StripTab), so the two look like one app instead of two sketches.
+      */}
+      <div data-print-hide className="border-b border-line-200">
+        <ScrollArrowStrip as="tablist" label="Settings sections">
+          {SETTINGS_TABS.map((id) => (
+            <StripTab
               key={id}
-              type="button"
-              role="tab"
+              label={TAB_LABELS[id]}
+              selected={id === tab}
+              onSelect={() => onTabChange(id)}
               id={`settings-tab-${id}`}
-              aria-selected={activeTab}
-              aria-controls={`settings-panel-${id}`}
-              onClick={() => onTabChange(id)}
-              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
-                activeTab
-                  ? "bg-accent-100 font-semibold text-accent-900"
-                  : "text-ink-600 hover:bg-surface-100 hover:text-ink-900"
-              }`}
-            >
-              {TAB_LABELS[id]}
-            </button>
-          );
-        })}
+              controls={`settings-panel-${id}`}
+            />
+          ))}
+        </ScrollArrowStrip>
       </div>
 
       {!signedIn && !sessionPending && (

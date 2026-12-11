@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 
 import { ScrollArrowStrip } from "@/components/ui/scroll-arrow-strip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { StripTab } from "@/components/ui/strip-tab";
 import {
   addCategory,
   addItem,
@@ -128,8 +129,8 @@ interface MenuEditorProps {
   canManage?: boolean;
   /**
    * True when this menu lives on the server. Table cards are restaurant-wide
-   * and print from the Tables tab; this only decides whether opening hours
-   * sync to the server copy or stay in this browser.
+   * and print from Settings → Tables & QR; this only decides whether opening
+   * hours sync to the server copy or stay in this browser.
    *
    * Null when the account's menu list has not answered yet: neither claim is
    * true then, so the copy says it is checking instead (003).
@@ -813,12 +814,12 @@ export function MenuEditor({
       className="flex flex-col gap-y-1 border-b border-line-200 sm:flex-row sm:flex-wrap sm:items-end sm:justify-between sm:gap-x-3"
     >
       <ScrollArrowStrip as="tablist" label="Menu sections">
-        <EditorTab
+        <StripTab
           label="Settings & hours"
           selected={mode === "edit" && subTab === "settings"}
           onSelect={() => goSubTab("settings")}
         />
-        <EditorTab
+        <StripTab
           label="Categories"
           selected={mode === "edit" && subTab === "categories"}
           onSelect={() => goSubTab("categories")}
@@ -834,19 +835,19 @@ export function MenuEditor({
           }
         />
         {canManage && (
-          <EditorTab
+          <StripTab
             label="↕ Reorder"
             selected={mode === "reorder"}
             onSelect={() => changeMode("reorder")}
           />
         )}
-        <EditorTab
+        <StripTab
           label="Preview order page"
           selected={mode === "preview"}
           onSelect={() => changeMode("preview")}
         />
         {canManage && (
-          <EditorTab
+          <StripTab
             label="Add-on sets"
             selected={mode === "edit" && subTab === "addons"}
             onSelect={() => goSubTab("addons")}
@@ -1678,43 +1679,6 @@ export function MenuEditor({
         />
       )}
     </div>
-  );
-}
-
-/** One tab in the editor strip: underline + bold dark text when active, so
- * the underline is never the only signal (§7). */
-function EditorTab({
-  label,
-  selected,
-  onSelect,
-  badge,
-  ariaLabel,
-}: {
-  label: string;
-  selected: boolean;
-  onSelect: () => void;
-  badge?: ReactNode;
-  /** Spelled out when the visible label plus a bare number would mislead. */
-  ariaLabel?: string;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={selected}
-      aria-label={ariaLabel}
-      onClick={onSelect}
-      className={`shrink-0 border-b-2 px-3 py-2 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
-        selected
-          ? "border-accent-700 font-bold text-accent-800"
-          : "border-transparent font-medium text-ink-500 hover:border-line-300 hover:text-ink-900"
-      }`}
-    >
-      <span className="inline-flex items-center gap-1.5">
-        {label}
-        {badge}
-      </span>
-    </button>
   );
 }
 
