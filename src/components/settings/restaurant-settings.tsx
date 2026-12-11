@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 
 import { AccountDangerZone, AccountExportCard } from "@/components/launch/data-controls";
 import { AccountPasswordCard } from "@/components/settings/account-password-card";
+import { TablesQrSettings } from "@/components/tables/restaurant-tables";
 import { CommitInput } from "@/components/menu-editor/fields";
 import { BrandCard } from "@/components/settings/brand-card";
 import { DinerLookCard } from "@/components/settings/diner-look-card";
@@ -31,20 +32,41 @@ import {
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 import { SyncError } from "@/features/menus/sync";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { SETTINGS_TABS, type SettingsTab } from "@/features/navigation/routes";
+
+/** Tab labels, in the order `SETTINGS_TABS` fixes (the ids are the hashes). */
+const TAB_LABELS: Record<SettingsTab, string> = {
+  general: "General",
+  "tables-qr": "Tables & QR",
+  "team-activity": "Team & Activity",
+  ordering: "Ordering",
+  account: "Account",
+};
 
 /**
- * Restaurant settings: rename inline, manage the team (owner-only writes),
- * and delete behind a danger zone that spells out what cascades. Each scope
- * ends in its own danger zone — the café's closes the café group, and the
- * account's is the last block on the page after the export card. Members
- * can see the team; the writes refuse non-owners server-side too, so the UI
- * never has to guess — it just reports what the API answered.
+ * Restaurant settings: one page with a tab strip, so the sidebar can stay
+ * short. General renames the café and picks its brand and diner look; Tables
+ * & QR holds the printable cards and share links that used to have their own
+ * tab; Team & Activity, Ordering and Account keep the cards they always had.
+ * Each scope still ends in its own danger zone — the café's closes General,
+ * the account's is last inside Account.
+ *
+ * The tab is the URL hash (`#tables-qr`), owned by the route: opening
+ * `/settings#tables-qr` or an old `/tables` link lands on the cards.
  *
  * The team panel is keyed by restaurant id, so switching restaurants
  * remounts it with fresh state instead of resetting state in effects.
  */
 
-export function RestaurantSettings() {
+export function RestaurantSettings({
+  tab,
+  onTabChange,
+}: {
+  /** Active tab from the route (unknown hashes already read as General). */
+  tab: SettingsTab;
+  /** Write the tab back to the URL hash. */
+  onTabChange: (tab: SettingsTab) => void;
+}) {
   const workspace = useWorkspace();
   const { confirm, dialog } = useConfirm();
   const [deleting, setDeleting] = useState(false);
@@ -106,6 +128,34 @@ export function RestaurantSettings() {
   return (
     <div className="flex flex-col gap-4">
       <h2 className="text-xl font-bold text-ink-900">Restaurant settings</h2>
+
+      <div
+        role="tablist"
+        aria-label="Settings sections"
+        className="flex flex-wrap gap-1.5 border-b border-line-200 pb-2"
+      >
+        {SETTINGS_TABS.map((id) => {
+          const activeTab = id === tab;
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`settings-tab-${id}`}
+              aria-selected={activeTab}
+              aria-controls={`settings-panel-${id}`}
+              onClick={() => onTabChange(id)}
+              className={`rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 ${
+                activeTab
+                  ? "bg-accent-100 font-semibold text-accent-900"
+                  : "text-ink-600 hover:bg-surface-100 hover:text-ink-900"
+              }`}
+            >
+              {TAB_LABELS[id]}
+            </button>
+          );
+        })}
+      </div>
 
       {!signedIn && !sessionPending && (
         <div className="rounded-2xl border border-line-200 bg-surface-base p-5">
@@ -177,46 +227,82 @@ export function RestaurantSettings() {
         </p>
       )}
 
-      {selected && (
-        <>
-          <div className="rounded-2xl border border-line-200 bg-surface-base p-5">
-            <h3 className="text-sm font-bold tracking-tight text-ink-900">Name</h3>
-            <p className="mt-1 text-xs leading-5 text-ink-500">
-              Shown to your team and on your published menu pages.
-            </p>
-            <div className="mt-2 max-w-sm">
-              {canManageSettings ? (
-                <CommitInput
-                  label={`Rename ${selected.name}`}
-                  value={selected.name}
-                  onCommit={(name) => void handleRename(name)}
-                />
-              ) : (
-                <p className="text-sm font-semibold text-ink-900">{selected.name}</p>
-              )}
+      <div
+        role="tabpanel"
+        id={`settings-panel-${tab}`}
+        aria-labelledby={`settings-tab-${tab}`}
+        className="flex flex-col gap-4"
+      >
+        {tab === "general" && selected && (
+          <>
+            <div className="rounded-2xl border border-line-200 bg-surface-base p-5">
+              <h3 className="text-sm font-bold tracking-tight text-ink-900">Name</h3>
+              <p className="mt-1 text-xs leading-5 text-ink-500">
+                Shown to your team and on your published menu pages.
+              </p>
+              <div className="mt-2 max-w-sm">
+                {canManageSettings ? (
+                  <CommitInput
+                    label={`Rename ${selected.name}`}
+                    value={selected.name}
+                    onCommit={(name) => void handleRename(name)}
+                  />
+                ) : (
+                  <p className="text-sm font-semibold text-ink-900">{selected.name}</p>
+                )}
+              </div>
             </div>
-          </div>
 
-          {(canManageSettings || selectedOption?.logo || selectedOption?.cover) &&
-            selectedOption && (
-              <BrandCard
-                key={`brand-${selected.id}`}
+            {(canManageSettings || selectedOption?.logo || selectedOption?.cover) &&
+              selectedOption && (
+                <BrandCard
+                  key={`brand-${selected.id}`}
+                  restaurant={selectedOption}
+                  canManage={canManageSettings}
+                  onChanged={(updated) => workspace.addRestaurant(updated)}
+                />
+              )}
+
+            {(canManageSettings || selectedOption?.dinerTheme) && selectedOption && (
+              <DinerLookCard
+                key={`diner-look-${selected.id}`}
                 restaurant={selectedOption}
                 canManage={canManageSettings}
                 onChanged={(updated) => workspace.addRestaurant(updated)}
               />
             )}
 
-          {(canManageSettings || selectedOption?.dinerTheme) && selectedOption && (
-            <DinerLookCard
-              key={`diner-look-${selected.id}`}
-              restaurant={selectedOption}
-              canManage={canManageSettings}
-              onChanged={(updated) => workspace.addRestaurant(updated)}
-            />
-          )}
+            {/* The café's danger zone closes General: no other Settings tab
+                belongs below it, and the account's own danger zone stays last
+                inside Account. */}
+            {canManageSettings && (
+              <div className="rounded-2xl border border-danger-200 bg-danger-50 p-5">
+                <h3 className="text-sm font-bold tracking-tight text-danger-900">
+                  Danger zone — delete this café
+                </h3>
+                <p className="mt-1 text-xs leading-5 text-danger-800">
+                  Deleting “{selected.name}” removes its menus, published pages and orders from your
+                  account. This cannot be undone.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteRestaurant()}
+                  disabled={deleting}
+                  className="mt-3 rounded-full border border-danger-700 px-4 py-1.5 text-sm font-semibold text-danger-800 transition-colors hover:bg-danger-700 hover:text-on-accent disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-700"
+                >
+                  {deleting ? "Deleting…" : `Delete ${selected.name}`}
+                </button>
+              </div>
+            )}
+          </>
+        )}
 
-          {canReadTeam && (
+        {/* Moved here whole from the old Tables tab: share links, one QR per
+            table, the claim gate and rename-on-card. */}
+        {tab === "tables-qr" && <TablesQrSettings />}
+
+        {tab === "team-activity" &&
+          (selected && canReadTeam ? (
             <>
               <TeamCard
                 key={selected.id}
@@ -233,68 +319,52 @@ export function RestaurantSettings() {
                 refreshKey={teamVersion}
               />
             </>
-          )}
+          ) : (
+            <p className="rounded-2xl border border-line-200 bg-surface-base p-5 text-xs leading-5 text-ink-500">
+              Your account can’t see this café’s team. An owner can grant team access.
+            </p>
+          ))}
 
-          <OrderAlertsCard
-            key={`alerts-${selected.id}`}
-            restaurantId={selected.id}
-            restaurantName={selected.name}
-            canManage={canManageSettings}
-          />
+        {tab === "ordering" && selected && (
+          <>
+            <OrderAlertsCard
+              key={`alerts-${selected.id}`}
+              restaurantId={selected.id}
+              restaurantName={selected.name}
+              canManage={canManageSettings}
+            />
 
-          <PaymentsCard
-            key={`payments-${selected.id}`}
-            restaurantId={selected.id}
-            restaurantName={selected.name}
-            canManage={canManageSettings}
-          />
+            <PaymentsCard
+              key={`payments-${selected.id}`}
+              restaurantId={selected.id}
+              restaurantName={selected.name}
+              canManage={canManageSettings}
+            />
 
-          <PickupCard
-            key={`pickup-${selected.id}`}
-            restaurantId={selected.id}
-            restaurantName={selected.name}
-            canManage={canManageSettings}
-          />
+            <PickupCard
+              key={`pickup-${selected.id}`}
+              restaurantId={selected.id}
+              restaurantName={selected.name}
+              canManage={canManageSettings}
+            />
+          </>
+        )}
 
-          {/* Usage is the capture allowance, so it follows Capture's
-              permission: a membership that may not upload menus has no
-              extraction spend to see. It is informational, so it sits above
-              the café's danger zone instead of after it. */}
-          {canCapture && <UsagePanel restaurantId={selected.id} />}
-
-          {canManageSettings && (
-            <div className="rounded-2xl border border-danger-200 bg-danger-50 p-5">
-              <h3 className="text-sm font-bold tracking-tight text-danger-900">
-                Danger zone — delete this café
-              </h3>
-              <p className="mt-1 text-xs leading-5 text-danger-800">
-                Deleting “{selected.name}” removes its menus, published pages and orders from your
-                account. This cannot be undone.
-              </p>
-              <button
-                type="button"
-                onClick={() => void handleDeleteRestaurant()}
-                disabled={deleting}
-                className="mt-3 rounded-full border border-danger-700 px-4 py-1.5 text-sm font-semibold text-danger-800 transition-colors hover:bg-danger-700 hover:text-on-accent disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-danger-700"
-              >
-                {deleting ? "Deleting…" : `Delete ${selected.name}`}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-
-      {/* Account scope, outside the café group: export and deletion do not
-          change with the workspace switcher, and a signed-in account without
-          a café of its own must still reach both. Deletion stays last — no
-          settings section belongs below it. */}
-      {signedIn && (
-        <>
-          <AccountExportCard />
-          <AccountPasswordCard />
-          <AccountDangerZone />
-        </>
-      )}
+        {/* Account scope: export and deletion do not change with the workspace
+            switcher, and an account without a café of its own must still reach
+            both. Deletion stays last — nothing belongs below it. */}
+        {tab === "account" && signedIn && (
+          <>
+            {/* Usage is the capture allowance, so it follows Capture's
+                permission: a membership that may not upload menus has no
+                extraction spend to see. */}
+            {canCapture && selected && <UsagePanel restaurantId={selected.id} />}
+            <AccountExportCard />
+            <AccountPasswordCard />
+            <AccountDangerZone />
+          </>
+        )}
+      </div>
       {dialog}
     </div>
   );
