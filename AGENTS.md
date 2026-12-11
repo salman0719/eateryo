@@ -117,7 +117,8 @@ errors, or add lint/type suppressions just to make checks pass.
   `(app)/` renders `<AppShell />` and nothing else. `src/components/layout/`
   `app-shell.tsx` (screen decision + guards), `shell-frame.tsx` (chrome only).
 - `src/features/navigation/` — the one owner of which screen is showing;
-  screens call `navigate(route)`. Tests: `tests/navigation-history.test.ts`.
+  screens call `navigate(route)`. Settings tabs live in the URL hash
+  (`/settings#tables-qr`). Tests: `tests/navigation-history.test.ts`.
 - `src/features/session/`, `src/lib/auth/` — tri-state session read, readable
   session hint (auth-route mirror is its only writer), Better Auth magic-link
   config, `/verify` link handling, `DEV_SIGN_IN_BYPASS=1` local shortcut.
@@ -139,8 +140,9 @@ errors, or add lint/type suppressions just to make checks pass.
 - `src/features/item-images/` — dish photos (browser-resized, UploadThing CDN,
   plain `<img>`, never `next/image`; stored files never deleted on replace).
   Sweep: `scripts/cleanup-dish-photos.mjs` (`npm run photos:sweep`), unscheduled.
-- `src/components/tables/restaurant-tables.tsx` — signed-in Tables tab: one QR
-  per table at `?mode=table&table=<label>` on the café address.
+- `src/components/tables/restaurant-tables.tsx` — Settings → Tables & QR tab
+  (`TablesQrSettings`): share links plus one QR per table at
+  `?mode=table&table=<label>` on the café address. Old `/tables` redirects there.
 - `src/lib/observability/` — structured logs (JSON lines, redacted) + operator
   alerts to `OPS_ALERT_EMAIL`.
 - `src/proxy.ts` — mints/echoes `x-request-id`; not an authorization layer.
