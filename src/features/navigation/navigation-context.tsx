@@ -100,7 +100,10 @@ export function NavigationProvider({ children }: { children: ReactNode }) {
       if (flushCurrent) flushFor(next);
       if (typeof window !== "undefined") {
         const nextHref = appRouteHref(next);
-        const currentHref = window.location.pathname + window.location.search;
+        // The hash is part of the address (the Settings tab lives in it), so
+        // re-clicking the open tab must compare equal and write nothing.
+        const currentHref =
+          window.location.pathname + window.location.search + window.location.hash;
         const write = historyWriteFor({ currentHref, nextHref, replace });
         if (write === "replace") window.history.replaceState(null, "", nextHref);
         else if (write === "push") window.history.pushState(null, "", nextHref);

@@ -17,9 +17,10 @@ export function SettingsPage() {
     <RestaurantSettings
       tab={tab}
       onTabChange={(next) =>
-        // Replace, not push: tabs are sections of one page, so Back leaves
-        // Settings instead of stepping through every tab the owner opened.
-        navigate({ screen: "settings", tab: next }, { replace: true })
+        // Push: each tab is its own place, so Back walks the tabs the owner
+        // opened before it leaves Settings. Re-clicking the open tab writes
+        // nothing (same address), so the stack never grows by standing still.
+        navigate({ screen: "settings", tab: next })
       }
     />
   );
