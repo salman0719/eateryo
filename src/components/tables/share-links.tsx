@@ -23,7 +23,8 @@ export interface ShareRow {
 
 /**
  * The three shareable doors for a café base
- * (`https://<slug>.<root>` in prod, `http://<loopback>/s/<slug>` in dev).
+ * (`https://<slug>.<root>` in prod, `http://<slug>.localhost:<port>` in local
+ * dev, with `http://<ip>:<port>/s/<slug>` as the IP fallback).
  * Pure so the shapes are unit-testable without a browser.
  */
 export function shareRows(cafeBase: string): ShareRow[] {

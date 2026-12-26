@@ -36,19 +36,20 @@ configured and offers clearly labelled demo data instead.
 
 See `.env.example` for the full list. The main ones:
 
-| Variable                 | Where             | Purpose                                           |
-| ------------------------ | ----------------- | ------------------------------------------------- |
-| `GEMINI_API_KEY`         | Server only       | Extraction via Gemini.                            |
-| `GROQ_API_KEY`           | Server (optional) | Extraction via Groq, and failover.                |
-| `DATABASE_URL`           | Server (optional) | Neon Postgres URL. Absent = local-only mode.      |
-| `BETTER_AUTH_SECRET`     | Server only       | Better Auth secret.                               |
-| `BETTER_AUTH_URL`        | Server            | App base URL (local `http://localhost:3200`).     |
-| `RESEND_API_KEY`         | Server only       | Resend key for sign-in and invitation emails.     |
-| `EMAIL_FROM`             | Server only       | Verified sending address for sign-in mail.        |
-| `UPLOADTHING_TOKEN`      | Server (optional) | Dish photos. Absent = photo uploads report 503.   |
-| `OPS_ALERT_EMAIL`        | Server only       | Inbox for failure and volume alerts.              |
-| `CONTACT_EMAIL`          | Server            | Address shown on `/privacy` and `/terms`.         |
-| `EXTRACTION_MONTHLY_CAP` | Server (optional) | Per-account monthly extraction cap (default 150). |
+| Variable                          | Where             | Purpose                                                                                 |
+| --------------------------------- | ----------------- | --------------------------------------------------------------------------------------- |
+| `GEMINI_API_KEY`                  | Server only       | Extraction via Gemini.                                                                  |
+| `GROQ_API_KEY`                    | Server (optional) | Extraction via Groq, and failover.                                                      |
+| `DATABASE_URL`                    | Server (optional) | Neon Postgres URL. Absent = local-only mode.                                            |
+| `BETTER_AUTH_SECRET`              | Server only       | Better Auth secret.                                                                     |
+| `BETTER_AUTH_URL`                 | Server            | App base URL (local `http://localhost:3200`).                                           |
+| `RESEND_API_KEY`                  | Server only       | Resend key for sign-in and invitation emails.                                           |
+| `EMAIL_FROM`                      | Server only       | Verified sending address for sign-in mail.                                              |
+| `UPLOADTHING_TOKEN`               | Server (optional) | Dish photos. Absent = photo uploads report 503.                                         |
+| `OPS_ALERT_EMAIL`                 | Server only       | Inbox for failure and volume alerts.                                                    |
+| `CONTACT_EMAIL`                   | Server            | Address shown on `/privacy` and `/terms`.                                               |
+| `EXTRACTION_MONTHLY_CAP`          | Server (optional) | Per-account monthly extraction cap (default 150).                                       |
+| `NEXT_PUBLIC_EATERYO_ROOT_DOMAIN` | Browser + server  | Café subdomain root (default `eateryo.com`; local dev uses `.localhost` automatically). |
 
 Rules enforced by the code:
 
@@ -59,6 +60,31 @@ Rules enforced by the code:
   browser; the API responds with `{ error: { code, message } }` only.
 - Uploaded menu images are processed in memory and never stored server-side.
 - Personalized API responses are sent with `Cache-Control: no-store`.
+
+### Local café links
+
+In local dev, a signed-in restaurant's café links use the subdomain form:
+`http://<slug>.localhost:3200/` (plus the `?mode=pickup` and
+`?mode=table&table=N` entries). The proxy rewrites `<slug>.localhost:3200/` to
+the same diner entry as `/s/<slug>`. The path entry stays as the fallback:
+`http://localhost:3200/s/<slug>/` works directly, and any IP origin keeps
+generating path links because an IP has no subdomains:
+`http://192.168.1.107:3200/s/<slug>/`.
+
+Caveats:
+
+- **Safari**: Chrome, Edge and Firefox resolve `*.localhost` to this machine.
+  Safari does that only on macOS 26 and later. On older Safari, use another
+  browser or open the `/s/<slug>` fallback on `http://localhost:3200`.
+- **Phones**: a phone resolves `*.localhost` to itself, so a QR card or link
+  made with the `.localhost` address does not open on a phone. To test on a
+  phone on the same network, open the app on the computer's LAN IP (for
+  example `http://192.168.1.107:3200`): café links then use the path form
+  `http://192.168.1.107:3200/s/<slug>/`, which the phone can open. If your
+  LAN IP differs from `192.168.1.107`, add it to `allowedDevOrigins` in
+  `next.config.ts` so the dev server serves its assets to the phone. Use a
+  deployed (preview or production) café address for real-device testing from
+  another network.
 
 ## Scripts
 

@@ -42,12 +42,36 @@ describe("cafeBaseUrl", () => {
     );
   });
 
-  it("keeps the /s/<slug> path entry on loopback dev origins", () => {
+  it("puts the slug on a .localhost subdomain and keeps the port", () => {
     expect(cafeBaseUrl("http://localhost:3200", "sunny-side", "eateryo.com")).toBe(
-      "http://localhost:3200/s/sunny-side"
+      "http://sunny-side.localhost:3200"
     );
+    expect(cafeBaseUrl("http://localhost:3200/", "sunny-side", "eateryo.com")).toBe(
+      "http://sunny-side.localhost:3200"
+    );
+    expect(cafeBaseUrl("http://sunny-side.localhost:3200", "sunny-side", "eateryo.com")).toBe(
+      "http://sunny-side.localhost:3200"
+    );
+    expect(cafeBaseUrl("http://other.localhost:3200", "sunny-side", "eateryo.com")).toBe(
+      "http://sunny-side.localhost:3200"
+    );
+  });
+
+  it("keeps the /s/<slug> path entry on IP origins, including LAN addresses", () => {
     expect(cafeBaseUrl("http://127.0.0.1:3200/", "sunny-side", "eateryo.com")).toBe(
       "http://127.0.0.1:3200/s/sunny-side"
+    );
+    expect(cafeBaseUrl("http://[::1]:3200", "sunny-side", "eateryo.com")).toBe(
+      "http://[::1]:3200/s/sunny-side"
+    );
+    expect(cafeBaseUrl("http://192.168.1.107:3200", "sunny-side", "eateryo.com")).toBe(
+      "http://192.168.1.107:3200/s/sunny-side"
+    );
+    expect(cafeBaseUrl("http://192.168.1.107:3200/", "sunny-side", "eateryo.com")).toBe(
+      "http://192.168.1.107:3200/s/sunny-side"
+    );
+    expect(cafeBaseUrl("http://[fd00::1]:3200", "sunny-side", "eateryo.com")).toBe(
+      "http://[fd00::1]:3200/s/sunny-side"
     );
   });
 
@@ -56,7 +80,13 @@ describe("cafeBaseUrl", () => {
       "https://sunny-side.eateryo.com/?mode=table&table=3"
     );
     expect(cafeTableUrl("http://localhost:3200", "sunny-side", "Patio 2", "eateryo.com")).toBe(
-      "http://localhost:3200/s/sunny-side/?mode=table&table=Patio+2"
+      "http://sunny-side.localhost:3200/?mode=table&table=Patio+2"
+    );
+    expect(cafeTableUrl("http://127.0.0.1:3200", "sunny-side", "Patio 2", "eateryo.com")).toBe(
+      "http://127.0.0.1:3200/s/sunny-side/?mode=table&table=Patio+2"
+    );
+    expect(cafeTableUrl("http://192.168.1.107:3200", "sunny-side", "Patio 2", "eateryo.com")).toBe(
+      "http://192.168.1.107:3200/s/sunny-side/?mode=table&table=Patio+2"
     );
   });
 
@@ -79,15 +109,25 @@ describe("restaurantSlugFromHost", () => {
     expect(restaurantSlugFromHost("sunny-side.eateryo.com, edge.example", root)).toBe("sunny-side");
   });
 
+  it("resolves café subdomains of localhost with or without an explicit root", () => {
+    expect(restaurantSlugFromHost("duck-fat-bistro.localhost:3200", root)).toBe("duck-fat-bistro");
+    expect(restaurantSlugFromHost("duck-fat-bistro.localhost:3200", "localhost")).toBe(
+      "duck-fat-bistro"
+    );
+    expect(restaurantSlugFromHost("DUCK-FAT-BISTRO.LOCALHOST:3200", root)).toBe("duck-fat-bistro");
+  });
+
   it("rejects the apex, reserved names, and nested subdomains", () => {
     expect(restaurantSlugFromHost("eateryo.com", root)).toBeNull();
     expect(restaurantSlugFromHost("www.eateryo.com", root)).toBeNull();
     expect(restaurantSlugFromHost("api.eateryo.com", root)).toBeNull();
     expect(restaurantSlugFromHost("app.eateryo.com", root)).toBeNull();
     expect(restaurantSlugFromHost("a.b.eateryo.com", root)).toBeNull();
+    expect(restaurantSlugFromHost("www.localhost", root)).toBeNull();
+    expect(restaurantSlugFromHost("a.b.localhost", root)).toBeNull();
   });
 
-  it("rejects loopback dev, unknown hosts, and non-slugs", () => {
+  it("rejects bare loopback, unknown hosts, and non-slugs", () => {
     expect(restaurantSlugFromHost("localhost:3200", root)).toBeNull();
     expect(restaurantSlugFromHost("127.0.0.1:3200", root)).toBeNull();
     expect(restaurantSlugFromHost("evil.example", root)).toBeNull();

@@ -79,7 +79,8 @@ export function isSessionReusable(session: CheckoutSessionRef | null, nowUnix: n
 /**
  * `success_url`/`cancel_url` stay on the café entry carrying the track
  * token. `baseUrl` is the café base (`https://<slug>.<root>` in prod,
- * `http://<loopback>/s/<slug>` in dev) and the mode/table choose the leaf:
+ * `http://<slug>.localhost:<port>` in local dev, or the `/s/<slug>` path
+ * fallback on an IP host) and the mode/table choose the leaf:
  * pickup returns to `?mode=pickup`, a table to `?mode=table&table=N`.
  */
 export function buildReturnUrls(input: {

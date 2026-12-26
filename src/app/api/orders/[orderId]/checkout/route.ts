@@ -234,8 +234,9 @@ export async function POST(request: Request, { params }: RouteParams) {
 
     // The diner's page (Origin header) names the redirect target, not the
     // server-perceived URL — a phone tap must mint phone-openable links.
-    // The café base keeps the subdomain (or the loopback `/s/<slug>` path
-    // entry); the mode returns to the flow the ticket came from.
+    // The café base keeps the subdomain (including `<slug>.localhost:<port>`
+    // locally, or the `/s/<slug>` path fallback on an IP host); the mode
+    // returns to the flow the ticket came from.
     const origin = preferredReturnOrigin(request);
     const urls = buildReturnUrls({
       baseUrl: cafeBaseUrl(
