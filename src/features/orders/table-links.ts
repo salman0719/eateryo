@@ -119,23 +119,32 @@ export function dinerUrl(
   return `${cafeBaseUrl.replace(/\/+$/, "")}${dinerPath(query)}`;
 }
 
+/** True when a URL hostname is an IP literal (IPv4 dotted quad or IPv6 in brackets). */
+function isIpHostname(hostname: string): boolean {
+  if (hostname.startsWith("[") && hostname.endsWith("]")) return true;
+  const parts = hostname.split(".");
+  return parts.length === 4 && parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255);
+}
+
 /**
- * The café origin a QR card encodes. In production the slug is the
- * subdomain (`https://<slug>.<root>`); on a loopback dev origin there is no
- * subdomain, so the `/s/<slug>` path entry stands in and serves the same
- * chooser/mode branches.
+ * The café origin a QR card encodes. On a `localhost` host the slug is a
+ * `.localhost` subdomain too (`http://<slug>.localhost:<port>`), keeping the
+ * port so local dev matches production's shape. Any IP host (loopback or LAN,
+ * e.g. `127.0.0.1`, `::1`, `192.168.1.107`) has no subdomains, so the
+ * `/s/<slug>` path entry stands in there — and keeps phone testing on a LAN
+ * address working. Deployed hosts use the configured root domain
+ * (`https://<slug>.<root>`).
  */
 export function cafeBaseUrl(origin: string, slug: string, rootDomain: string): string {
   const base = origin.replace(/\/+$/, "");
   try {
     const parsed = new URL(base);
     const hostname = parsed.hostname.toLowerCase();
-    const loopback =
-      hostname === "localhost" ||
-      hostname === "127.0.0.1" ||
-      hostname === "::1" ||
-      hostname === "[::1]";
-    if (loopback) return `${base}/s/${encodeURIComponent(slug)}`;
+    if (hostname === "localhost" || hostname.endsWith(".localhost")) {
+      const port = parsed.port ? `:${parsed.port}` : "";
+      return `${parsed.protocol}//${slug.toLowerCase()}.localhost${port}`;
+    }
+    if (isIpHostname(hostname)) return `${base}/s/${encodeURIComponent(slug)}`;
     return `${parsed.protocol}//${slug.toLowerCase()}.${rootDomain.toLowerCase().replace(/^\.+/, "")}`;
   } catch {
     return base;

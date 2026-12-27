@@ -165,7 +165,27 @@ describe("POST /api/orders/[orderId]/checkout return URLs", () => {
       { params: Promise.resolve({ orderId }) }
     );
     expect(response.status).toBe(200);
-    expect(mintedUrls().successUrl.startsWith(`http://localhost:3000/s/${slug}/?`)).toBe(true);
+    expect(
+      mintedUrls().successUrl.startsWith(
+        `http://${slug}.localhost:3000/?mode=table&table=7&track=${token}&pay=success`
+      )
+    ).toBe(true);
+  });
+
+  it("keeps a local café subdomain Origin in Stripe return URLs", async () => {
+    const { orderId, token } = await placeAudOrder();
+    const localHost = `${slug}.localhost:3200`;
+    const response = await mintCheckout(
+      checkoutRequest(orderId, token, `http://${localHost}/api/orders/${orderId}/checkout`, {
+        host: localHost,
+        origin: `http://${localHost}`,
+      }),
+      { params: Promise.resolve({ orderId }) }
+    );
+    expect(response.status).toBe(200);
+    expect(mintedUrls().successUrl).toBe(
+      `http://${localHost}/?mode=table&table=7&track=${token}&pay=success&session_id={CHECKOUT_SESSION_ID}`
+    );
   });
 
   it("still refuses a hostile Origin before minting anything", async () => {

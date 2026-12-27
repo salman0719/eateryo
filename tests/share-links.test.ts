@@ -32,6 +32,15 @@ describe("shareRows", () => {
     ]);
   });
 
+  it("builds the same doors on a local subdomain base", () => {
+    const rows = shareRows("http://sunny-side.localhost:3200/");
+    expect(rows.map((row) => row.url)).toEqual([
+      "http://sunny-side.localhost:3200/",
+      "http://sunny-side.localhost:3200/?mode=pickup",
+      "http://sunny-side.localhost:3200/?mode=table",
+    ]);
+  });
+
   it("builds the same doors on a loopback /s/<slug> base", () => {
     const rows = shareRows("http://localhost:3200/s/sunny-side/");
     expect(rows.map((row) => row.url)).toEqual([

@@ -15,9 +15,10 @@ import { getDb } from "@/lib/db";
 /**
  * Subdomain diner entry (slice 5): `/s/<restaurant>` + query.
  *
- * The proxy rewrites `<slug>.eateryo.com/` here (the subdomain names the
- * café); the same path serves local dev directly. Branches mirror the
- * scope-lock URL contract: no params → chooser, `?mode=pickup` → pickup
+ * The proxy rewrites `<slug>.<root>/` here (including `<slug>.localhost` in
+ * local dev); the same path stays the fallback on bare loopback hosts.
+ * Branches mirror the scope-lock URL contract: no params → chooser,
+ * `?mode=pickup` → pickup
  * details, `?mode=table` → table pick, `?mode=table&table=N` → table flow.
  * Leaf states reuse `TableLandingBody`, with the dine-in way back pointed
  * at the relative `?mode=table…` link.

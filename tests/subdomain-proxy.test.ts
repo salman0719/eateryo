@@ -5,14 +5,19 @@ import { FEATURE_PREVIEW_COOKIE } from "@/features/flags/registry";
 import { proxy } from "../src/proxy";
 
 /**
- * Slice 5 proxy: a café subdomain root (`<slug>.eateryo.com/`) rewrites onto
- * the diner entry (`/s/<slug>`) with the query intact. Everything else —
- * apex, reserved names, deeper paths — passes through to the owner app.
+ * Slice 5 proxy: a café subdomain root (`<slug>.eateryo.com/` in production,
+ * `<slug>.localhost:<port>/` in local dev) rewrites onto the diner entry
+ * (`/s/<slug>`) with the query intact. Everything else — apex, reserved
+ * names, bare loopback, deeper paths — passes through to the owner app.
  * The `?ff=` preview cookie persists on rewritten roots too.
  */
 
 function subdomainRequest(path: string, host: string): NextRequest {
   return new NextRequest(`https://${host}${path}`, { headers: { host } });
+}
+
+function localRequest(path: string, host: string): NextRequest {
+  return new NextRequest(`http://${host}${path}`, { headers: { host } });
 }
 
 describe("proxy subdomain diner rewrite", () => {
@@ -25,6 +30,15 @@ describe("proxy subdomain diner rewrite", () => {
     );
   });
 
+  it("rewrites a local café subdomain root onto /s/<slug> with port and query intact", async () => {
+    const response = await proxy(
+      localRequest("/?mode=table&table=3", "duck-fat-bistro.localhost:3200")
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "http://duck-fat-bistro.localhost:3200/s/duck-fat-bistro?mode=table&table=3"
+    );
+  });
+
   it("leaves the apex, reserved names, and deeper paths alone", async () => {
     for (const [path, host] of [
       ["/", "eateryo.com"],
@@ -33,8 +47,22 @@ describe("proxy subdomain diner rewrite", () => {
       ["/menus", "sunny-side.eateryo.com"],
       ["/api/orders", "sunny-side.eateryo.com"],
       ["/", "localhost:3200"],
+      ["/", "127.0.0.1:3200"],
+      ["/", "192.168.1.107:3200"],
     ] as const) {
       const response = await proxy(subdomainRequest(path, host));
+      expect(response.headers.get("x-middleware-rewrite"), `${host}${path}`).toBeNull();
+    }
+  });
+
+  it("keeps the /s/<slug> path fallback serving directly on local and LAN hosts", async () => {
+    for (const [path, host] of [
+      ["/s/duck-fat-bistro", "localhost:3200"],
+      ["/s/duck-fat-bistro?mode=pickup", "127.0.0.1:3200"],
+      ["/s/duck-fat-bistro", "duck-fat-bistro.localhost:3200"],
+      ["/s/duck-fat-bistro?mode=table&table=3", "192.168.1.107:3200"],
+    ] as const) {
+      const response = await proxy(localRequest(path, host));
       expect(response.headers.get("x-middleware-rewrite"), `${host}${path}`).toBeNull();
     }
   });

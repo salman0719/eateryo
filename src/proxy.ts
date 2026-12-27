@@ -48,12 +48,14 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
     requestHeaders.delete(FEATURE_PREVIEW_HEADER);
   }
 
-  // One URL per café (slice 5): `<slug>.eateryo.com/` is the diner entry,
-  // so rewrite it onto `/s/<slug>` with the query intact (the slug already
-  // resolved from the host — no tenant probe). Every other host (apex,
-  // reserved subdomains, loopback dev) keeps the owner app. The rewrite
-  // shares the response path below, so `?ff=` preview cookies persist on
-  // café roots exactly like everywhere else.
+  // One URL per café (slice 5): `<slug>.eateryo.com/` in production and
+  // `<slug>.localhost:<port>/` in local dev are the diner entry, so rewrite
+  // them onto `/s/<slug>` with the query intact (the slug already resolved
+  // from the host — no tenant probe). Every other host (apex, reserved
+  // subdomains, bare loopback) keeps the owner app, and `/s/<slug>` remains
+  // the fallback on those loopback hosts. The rewrite shares the response
+  // path below, so `?ff=` preview cookies persist on café roots exactly like
+  // everywhere else.
   let rewriteTo: URL | null = null;
   if (request.method === "GET" || request.method === "HEAD") {
     // The helper strips `x-forwarded-host` chains, ports, and case itself.
