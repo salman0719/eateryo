@@ -154,6 +154,7 @@ export function CafeAddressCard({
                 onChange={setValue}
                 onStatus={setStatus}
                 suggestion={suggestion}
+                label="Choose an address"
                 disabled={busy}
               />
             </div>
@@ -166,8 +167,7 @@ export function CafeAddressCard({
               {busy ? "Saving…" : "Use this address"}
             </button>
             <p className="mt-2 text-xs leading-5 text-ink-500">
-              No warning the first time: nothing points at an address yet. The warning appears only
-              when you change an address that is already live.
+              This first address saves straight away. Changing it later asks you to confirm first.
             </p>
             {error && (
               <p
@@ -218,6 +218,7 @@ export function CafeAddressCard({
                     onStatus={setStatus}
                     suggestion={suggestion}
                     current={slug}
+                    label="New address"
                     disabled={busy}
                     autoFocus
                   />
@@ -241,8 +242,7 @@ export function CafeAddressCard({
                   </button>
                 </div>
                 <p className="mt-2 text-xs leading-5 text-ink-500">
-                  “Save new address” stays off until the new address is free. Saving asks you to
-                  confirm the change first.
+                  You will be asked to confirm the change before it is saved.
                 </p>
                 {error && (
                   <p

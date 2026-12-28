@@ -267,7 +267,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
                 {claiming ? "Saving…" : "Save address & unlock cards"}
               </button>
               <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-ink-500">
-                First choice: no warning dialog. You can change it later in Settings → General.
+                You can change it later in Settings → General.
               </p>
               {claimError && (
                 <p
