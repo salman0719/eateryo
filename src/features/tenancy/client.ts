@@ -10,11 +10,14 @@ import { z } from "zod";
 import { membershipAccessSchema, SyncError, type SyncErrorCode } from "@/features/menus/sync";
 import { brandAssetImageSchema, type BrandAssetImage } from "@/features/brand-assets/schema";
 import { dinerThemeSchema, type DinerTheme } from "@/features/diner-theme/schema";
+import { menuSlugSchema } from "@/features/publishing/schema";
 
 /** All we need to pick a move target or show a restaurant name. */
 const restaurantOptionSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
+  /** The café address slug; null until claimed, absent in older responses. */
+  slug: menuSlugSchema.nullable().optional(),
   /**
    * Brand assets; absent (not just null) in stubbed or older responses, so
    * optional like `access` below rather than defaulted. Readers treat a

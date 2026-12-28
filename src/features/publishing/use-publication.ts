@@ -33,7 +33,7 @@ export type PublicationOptions = {
 };
 
 export function usePublication(options: PublicationOptions) {
-  const { signedIn, accountKey, active } = useWorkspace();
+  const { signedIn, accountKey, active, refresh: refreshRestaurants } = useWorkspace();
   const { serverIdsRef, accountMenusSettledRef, addServerId, refreshLibrary, refreshAccountMenus } =
     useLibrary();
 
@@ -248,6 +248,9 @@ export function usePublication(options: PublicationOptions) {
     })();
     void refreshAccountMenus(activeRestaurantId);
     void refreshLibrary();
+    // The publish may have created the café or set its address; re-read the
+    // list so every surface agrees with what is live.
+    refreshRestaurants();
     options.onPublishedMenu(menuId);
   }
 

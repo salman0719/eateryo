@@ -672,6 +672,7 @@ export function AppShell() {
         onPublished={handleWizardPublished}
         onBack={options.onBack}
         onOpenTables={() => navigate({ screen: "settings", tab: "tables-qr" })}
+        onOpenSettings={() => navigate({ screen: "settings", tab: "general" })}
         onOpenEditor={() => navigate({ screen: "editor", menuId: doc.id, mode: "edit" })}
         onSkip={options.onSkip}
         showJourney={options.showJourney}

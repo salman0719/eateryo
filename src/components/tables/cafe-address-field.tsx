@@ -15,7 +15,7 @@
  * form can make the address follow the café name until the owner edits it.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 
 import { SyncError } from "@/features/menus/sync";
 import {
@@ -80,6 +80,8 @@ export function CafeAddressField({
   const id = useId();
   const hintId = `${id}-hint`;
   const [answer, setAnswer] = useState<ServerAnswer | null>(null);
+  /** Always call the latest handler, so parents can pass an inline closure. */
+  const notifyStatus = useRef(onStatus);
 
   const local = checkCafeAddress(value, { current });
   const status: CafeAddressFieldStatus =
@@ -103,8 +105,12 @@ export function CafeAddressField({
             : local.message;
 
   useEffect(() => {
-    onStatus?.(status);
-  }, [onStatus, status]);
+    notifyStatus.current = onStatus;
+  });
+
+  useEffect(() => {
+    notifyStatus.current?.(status);
+  }, [status]);
 
   useEffect(() => {
     if (local.status !== "ok") return;
