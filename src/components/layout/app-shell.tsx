@@ -670,6 +670,7 @@ export function AppShell() {
         ownedRestaurants={ownedRestaurantsForAccount}
         restaurantsLoading={restaurantsLoading}
         onPublished={handleWizardPublished}
+        onRestaurantRenamed={(restaurant) => workspace.addRestaurant(restaurant)}
         onBack={options.onBack}
         onOpenTables={() => navigate({ screen: "settings", tab: "tables-qr" })}
         onOpenSettings={() => navigate({ screen: "settings", tab: "general" })}

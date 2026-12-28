@@ -37,7 +37,7 @@ import {
   type PublishWizardState,
 } from "@/features/publishing/wizard-state";
 import { suggestCafeAddress } from "@/features/tables/cafe-address";
-import type { RestaurantOption } from "@/features/tenancy/client";
+import { renameRestaurant, type RestaurantOption } from "@/features/tenancy/client";
 
 import { AvailabilityPanel } from "./availability-panel";
 
@@ -139,6 +139,8 @@ interface PublishWizardProps {
   restaurantsLoading: boolean;
   /** The shell updates its account/menu state from this result. */
   onPublished: (result: PublishSetupResult) => void;
+  /** The café was renamed on this form; the shell files the new name. */
+  onRestaurantRenamed: (restaurant: RestaurantOption) => void;
   onBack: () => void;
   onOpenTables: () => void;
   /** Opens Settings → General, where a live café address can be changed. */
@@ -185,6 +187,7 @@ export function PublishWizard({
   ownedRestaurants,
   restaurantsLoading,
   onPublished,
+  onRestaurantRenamed,
   onBack,
   onOpenTables,
   onOpenSettings,
@@ -209,6 +212,11 @@ export function PublishWizard({
   const [showHours, setShowHours] = useState(false);
   /** The café name is confirmed by default; "Change" reveals the field. */
   const [nameEditing, setNameEditing] = useState(false);
+  /** An owner of one café can rename it here; Settings holds the same control. */
+  const [renameEditing, setRenameEditing] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   useEffect(() => {
     saveWizardState(doc.id, form);
@@ -254,6 +262,8 @@ export function PublishWizard({
     choice.kind === "existing"
       ? (ownedRestaurants.find((restaurant) => restaurant.id === choice.id) ?? null)
       : null;
+  /** The single café this account owns, when there is exactly one. */
+  const onlyOwned = ownedRestaurants.length === 1 ? (ownedRestaurants[0] ?? null) : null;
   /** The live address of the café being published under; null when it has none. */
   const liveAddress = chosenRestaurant?.slug ?? null;
   /** A new café or one without an address picks one on this form. */
@@ -288,6 +298,33 @@ export function PublishWizard({
   function update(patch: Partial<PublishWizardState>) {
     setForm((current) => ({ ...current, ...patch }));
     setError(null);
+  }
+
+  function startRename(name: string) {
+    setRenameValue(name);
+    setRenameError(null);
+    setRenameEditing(true);
+  }
+
+  async function handleRenameCafe() {
+    if (!onlyOwned || renameBusy) return;
+    const next = renameValue.trim();
+    if (!next) return;
+    if (next === onlyOwned.name) {
+      setRenameEditing(false);
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      const updated = await renameRestaurant(onlyOwned.id, next);
+      onRestaurantRenamed(updated);
+      setRenameEditing(false);
+    } catch {
+      setRenameError("Could not rename the café. Try again.");
+    } finally {
+      setRenameBusy(false);
+    }
   }
 
   async function handlePublish() {
@@ -547,10 +584,69 @@ export function PublishWizard({
                       </button>
                     </div>
                   )
-                ) : ownedRestaurants.length === 1 && ownedRestaurants[0] ? (
-                  <p className="mt-1 rounded-lg bg-surface-50 px-3 py-2 text-sm text-ink-800">
-                    Publishing under <span className="font-medium">{ownedRestaurants[0].name}</span>
-                  </p>
+                ) : onlyOwned ? (
+                  renameEditing ? (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void handleRenameCafe();
+                      }}
+                      className="mt-2 flex flex-col gap-1"
+                    >
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-600">
+                        Café name
+                        <input
+                          type="text"
+                          value={renameValue}
+                          onChange={(event) => {
+                            setRenameValue(event.target.value);
+                            setRenameError(null);
+                          }}
+                          placeholder="e.g. Sunny Side Café"
+                          autoFocus
+                          className="rounded-lg border border-line-300 px-3 py-2 text-sm text-ink-900 placeholder:text-ink-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                        />
+                      </label>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={renameBusy || renameValue.trim() === ""}
+                          className="rounded-full bg-accent-700 px-3 py-1 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                        >
+                          {renameBusy ? "Saving…" : "Save name"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameEditing(false);
+                            setRenameError(null);
+                          }}
+                          disabled={renameBusy}
+                          className="rounded-full border border-line-300 bg-surface-base px-3 py-1 text-xs font-medium text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {renameError && (
+                        <p role="alert" className="text-xs text-danger-700">
+                          {renameError}
+                        </p>
+                      )}
+                    </form>
+                  ) : (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-surface-50 px-3 py-2">
+                      <p className="text-sm text-ink-800">
+                        Publishing under <span className="font-medium">{onlyOwned.name}</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => startRename(onlyOwned.name)}
+                        className="rounded-full border border-line-300 bg-surface-base px-2.5 py-0.5 text-xs font-medium text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <label className="mt-2 flex flex-col gap-1 text-xs font-medium text-ink-600">
                     Publishing under
