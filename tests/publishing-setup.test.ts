@@ -5,6 +5,7 @@ import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import { menuDocumentSchema, type MenuDocument } from "@/features/menu/schema";
 import { createMenuForUser, getMenuForUser, listMenusForUser } from "@/features/menus/repo";
 import { getPublishedMenuByPath, publishMenuForUser } from "@/features/publishing/repo";
+import { setRestaurantSlugForUser } from "@/features/tables/repo";
 import { createRestaurant, listRestaurantsForUser } from "@/features/tenancy/repo";
 import { restaurantMembership } from "@/lib/db/schema";
 import type { TestDb } from "./helpers/pg-test-db";
@@ -88,6 +89,7 @@ describe("POST /api/menus/[menuId]/publish-setup", () => {
     const body = await res.json();
     expect(body.created).toEqual({ restaurant: true, menu: true });
     expect(body.restaurant.name).toBe("Sunny Side Café");
+    expect(body.restaurant.slug).toBe("sunny-side-cafe");
     expect(body.publication).toMatchObject({ menuId: MENU_ID, isLive: true });
 
     expect(await listRestaurantsForUser(holder.db!, ownerId)).toHaveLength(1);
@@ -117,7 +119,11 @@ describe("POST /api/menus/[menuId]/publish-setup", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.created).toEqual({ restaurant: false, menu: true });
-    expect(body.restaurant).toEqual({ id: existing.id, name: "Existing Café" });
+    expect(body.restaurant).toEqual({
+      id: existing.id,
+      name: "Existing Café",
+      slug: "existing-cafe",
+    });
     expect(await listRestaurantsForUser(holder.db!, ownerId)).toHaveLength(1);
   });
 
@@ -263,6 +269,106 @@ describe("POST /api/menus/[menuId]/publish-setup", () => {
     );
     expect(retry.status).toBe(200);
     expect((await retry.json()).publication.isLive).toBe(true);
+  });
+
+  it("publishes a new café at the address the owner chose", async () => {
+    const doc = sampleDoc("All Day Menu");
+    const res = await publishSetup(
+      jsonRequest({
+        doc,
+        restaurantName: "Duck Fat Bistro",
+        restaurantSlug: "duck-fat-kitchen",
+      }),
+      menuParams()
+    );
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.restaurant).toMatchObject({
+      name: "Duck Fat Bistro",
+      slug: "duck-fat-kitchen",
+    });
+    const live = await getPublishedMenuByPath(holder.db!, "duck-fat-kitchen", "all-day-menu");
+    expect(live?.doc.id).toBe(MENU_ID);
+  });
+
+  it("gives an existing café with no address the address chosen at publish", async () => {
+    const existing = await createRestaurant(holder.db!, ownerId, "Harbour Kitchen");
+    const res = await publishSetup(
+      jsonRequest({
+        doc: sampleDoc("Lunch"),
+        restaurantId: existing.id,
+        restaurantSlug: "harbour-kitchen",
+      }),
+      menuParams()
+    );
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).restaurant.slug).toBe("harbour-kitchen");
+    const [row] = await listRestaurantsForUser(holder.db!, ownerId);
+    expect(row?.slug).toBe("harbour-kitchen");
+  });
+
+  it("refuses to change a café's live address at publish", async () => {
+    const existing = await createRestaurant(holder.db!, ownerId, "Duck Fat Bistro");
+    await setRestaurantSlugForUser(holder.db!, ownerId, existing.id, "duck-fat-bistro");
+
+    const res = await publishSetup(
+      jsonRequest({
+        doc: sampleDoc("Lunch"),
+        restaurantId: existing.id,
+        restaurantSlug: "duck-fat-kitchen",
+      }),
+      menuParams()
+    );
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("invalid_body");
+    const [row] = await listRestaurantsForUser(holder.db!, ownerId);
+    expect(row?.slug).toBe("duck-fat-bistro");
+    expect(await listMenusForUser(holder.db!, ownerId)).toHaveLength(0);
+  });
+
+  it("leaves a taken café address unpublished and finishes on a free one", async () => {
+    const { seedUser } = await import("./helpers/pg-test-db");
+    const otherId = await seedUser(holder.db!, "setup-other@cafe.test", "Other");
+    const other = await createRestaurant(holder.db!, otherId, "Other Café");
+    await setRestaurantSlugForUser(holder.db!, otherId, other.id, "duck-fat-kitchen");
+
+    const taken = await publishSetup(
+      jsonRequest({
+        doc: sampleDoc("Lunch"),
+        restaurantName: "Duck Fat Bistro",
+        restaurantSlug: "duck-fat-kitchen",
+      }),
+      menuParams()
+    );
+    expect(taken.status).toBe(409);
+    expect((await taken.json()).error.code).toBe("slug_taken");
+    expect(await listMenusForUser(holder.db!, ownerId)).toHaveLength(0);
+
+    const retry = await publishSetup(
+      jsonRequest({
+        doc: sampleDoc("Lunch"),
+        restaurantName: "Duck Fat Bistro",
+        restaurantSlug: "duck-fat-2",
+      }),
+      menuParams()
+    );
+    expect(retry.status).toBe(200);
+    const body = await retry.json();
+    expect(body.created).toEqual({ restaurant: false, menu: true });
+    expect(body.restaurant).toMatchObject({ name: "Duck Fat Bistro", slug: "duck-fat-2" });
+  });
+
+  it("refuses a reserved café address", async () => {
+    const res = await publishSetup(
+      jsonRequest({ doc: sampleDoc("Lunch"), restaurantName: "Blog", restaurantSlug: "www" }),
+      menuParams()
+    );
+
+    expect(res.status).toBe(400);
+    expect(await listRestaurantsForUser(holder.db!, ownerId)).toHaveLength(0);
   });
 
   it("requires a session and refuses another site", async () => {
