@@ -140,6 +140,37 @@ describe("createGroqProvider", () => {
     }
   });
 
+  it("logs a short redacted provider reason on failure", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const provider = createGroqProvider({
+        apiKey: "secret-key",
+        requestId: "req-456",
+        fetchImpl: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                error: { message: "Rate limit reached for model qwen. Bearer abcdefghijklmnop" },
+              }),
+              { status: 429 }
+            )
+        ),
+      });
+      await provider.generateText({ promptText: "p", images: [image()] }).catch(() => undefined);
+      const line = spy.mock.calls
+        .map((args) => String(args[0]))
+        .find((text) => text.includes("groq.request_failed"));
+      expect(line).toBeTruthy();
+      const record = JSON.parse(line ?? "{}") as Record<string, unknown>;
+      expect(record.status).toBe(429);
+      expect(record.requestId).toBe("req-456");
+      expect(record.detail).toContain("Rate limit reached for model qwen.");
+      expect(record.detail).not.toContain("abcdefghijklmnop");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("treats network failures and empty responses as unavailable", async () => {
     const request = { promptText: "p", images: [image()] };
     const offline = createGroqProvider({
