@@ -104,7 +104,7 @@ describe("resolveAutoClaimTarget", () => {
   it("reuses the café the account already owns", () => {
     // The bug: an owned café with no menus yet used to get a second café
     // minted next to it, without the owner asking.
-    expect(resolveAutoClaimTarget([OWNED], ["Sunny Side Café — Lunch"])).toEqual({
+    expect(resolveAutoClaimTarget([OWNED], [{ title: "Sunny Side Café — Lunch" }])).toEqual({
       kind: "reuse",
       restaurantId: "rest-1",
       restaurantName: "Sunny Side Café",
@@ -112,14 +112,35 @@ describe("resolveAutoClaimTarget", () => {
   });
 
   it("creates a café named from the drafts when the account owns none", () => {
-    expect(resolveAutoClaimTarget([], ["My Café — Lunch Menu", "My Café — Dinner Menu"])).toEqual({
+    expect(
+      resolveAutoClaimTarget(
+        [],
+        [{ title: "My Café — Lunch Menu" }, { title: "My Café — Dinner Menu" }]
+      )
+    ).toEqual({
       kind: "create",
       name: "My Café",
     });
   });
 
+  it("names the café from the photo title, not the normalised menu title", () => {
+    // The photo showed "Boylston Street"; the menu itself is called "Main Menu".
+    expect(
+      resolveAutoClaimTarget(
+        [],
+        [{ title: "Main Menu", source: { originalTitle: "Boylston Street" } }]
+      )
+    ).toEqual({ kind: "create", name: "Boylston Street" });
+  });
+
+  it("falls back to the normalised menu title when the photo title names no place", () => {
+    expect(
+      resolveAutoClaimTarget([], [{ title: "Lunchbox Café", source: { originalTitle: "Menu" } }])
+    ).toEqual({ kind: "create", name: "Lunchbox Café" });
+  });
+
   it("falls back to a plain name when the drafts name no place", () => {
-    expect(resolveAutoClaimTarget([], ["Main Menu"])).toEqual({
+    expect(resolveAutoClaimTarget([], [{ title: "Main Menu" }])).toEqual({
       kind: "create",
       name: "My restaurant",
     });
@@ -127,7 +148,9 @@ describe("resolveAutoClaimTarget", () => {
 
   it("reuses rather than guesses a name, whatever the drafts are called", () => {
     expect(resolveAutoClaimTarget([OWNED], [])).toMatchObject({ kind: "reuse" });
-    expect(resolveAutoClaimTarget([OWNED], ["Main Menu"])).toMatchObject({ kind: "reuse" });
+    expect(resolveAutoClaimTarget([OWNED], [{ title: "Main Menu" }])).toMatchObject({
+      kind: "reuse",
+    });
   });
 });
 

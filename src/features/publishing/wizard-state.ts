@@ -16,7 +16,7 @@
  * until the owner edits it.
  */
 
-import { suggestRestaurantName } from "@/features/menu/menu-utils";
+import { suggestRestaurantNameForDraft } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
 import { suggestCafeAddress } from "@/features/tables/cafe-address";
 import type { RestaurantOption } from "@/features/tenancy/client";
@@ -52,7 +52,7 @@ export function defaultWizardState(
   doc: Pick<MenuDocument, "title" | "source">
 ): PublishWizardState {
   return {
-    restaurantName: suggestRestaurantName([doc.source?.originalTitle ?? doc.title]) ?? "",
+    restaurantName: suggestRestaurantNameForDraft(doc) ?? "",
     restaurantId: "",
     restaurantSlug: "",
     addressEdited: false,

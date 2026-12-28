@@ -28,6 +28,7 @@ import {
   setItemAvailability,
   setLabelMeaning,
   suggestRestaurantName,
+  suggestRestaurantNameForDraft,
   suggestSecondMenuNames,
   updateItem,
 } from "../src/features/menu/menu-utils";
@@ -276,6 +277,30 @@ describe("suggestRestaurantName", () => {
     expect(suggestRestaurantName(["Happy Hour"])).toBeNull();
     // A real place name that merely contains a service word is kept.
     expect(suggestRestaurantName(["Lunchbox Café"])).toBe("Lunchbox Café");
+  });
+});
+
+describe("suggestRestaurantNameForDraft", () => {
+  it("prefers the photo title over the normalised menu title", () => {
+    expect(
+      suggestRestaurantNameForDraft({
+        title: "Main Menu",
+        source: { originalTitle: "Boylston Street" },
+      })
+    ).toBe("Boylston Street");
+  });
+
+  it("falls back to the menu title when the photo title names no place", () => {
+    expect(
+      suggestRestaurantNameForDraft({ title: "Lunchbox Café", source: { originalTitle: "Menu" } })
+    ).toBe("Lunchbox Café");
+  });
+
+  it("returns null when neither title names a place", () => {
+    expect(suggestRestaurantNameForDraft({ title: "Main Menu" })).toBeNull();
+    expect(
+      suggestRestaurantNameForDraft({ title: "Lunch", source: { originalTitle: "Food" } })
+    ).toBeNull();
   });
 });
 

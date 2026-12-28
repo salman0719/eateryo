@@ -113,6 +113,14 @@ describe("wizard prefill", () => {
     expect(state.restaurantName).toBe("Pizza Tabrabane");
   });
 
+  it("falls back to the menu title when the photo title names no place", () => {
+    const state = defaultWizardState({
+      title: "Lunchbox Café",
+      source: { originalTitle: "Menu" },
+    });
+    expect(state.restaurantName).toBe("Lunchbox Café");
+  });
+
   it("walks the demo through the same onboarding as a real photo", () => {
     // Demo data is a fixture, not a special case: the sample photo's header is
     // the café, so the menu is the main one and the café is suggested.

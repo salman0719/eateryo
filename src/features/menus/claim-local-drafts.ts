@@ -114,13 +114,34 @@ export type AutoClaimTarget =
  */
 export function resolveAutoClaimTarget(
   ownedRestaurants: readonly AutoClaimRestaurant[],
-  titles: readonly string[]
+  drafts: readonly AutoClaimDraft[]
 ): AutoClaimTarget {
   const existing = ownedRestaurants[0];
   if (existing) {
     return { kind: "reuse", restaurantId: existing.id, restaurantName: existing.name };
   }
-  return { kind: "create", name: suggestRestaurantName([...titles]) ?? "My restaurant" };
+  return { kind: "create", name: draftCafeName(drafts) ?? "My restaurant" };
+}
+
+/** The draft fields that can name the café: its menu title and photo title. */
+export interface AutoClaimDraft {
+  title: string;
+  source?: { originalTitle?: string };
+}
+
+/**
+ * Name the first café from the photo titles first, then the normalised menu
+ * titles (a photo of "Boylston Street" becomes "Main Menu" as a menu, but the
+ * café keeps the name the photo showed). Returns null when neither names a
+ * place.
+ */
+function draftCafeName(drafts: readonly AutoClaimDraft[]): string | null {
+  const photoTitles = drafts
+    .map((draft) => draft.source?.originalTitle)
+    .filter((title): title is string => typeof title === "string" && title.trim() !== "");
+  return (
+    suggestRestaurantName(photoTitles) ?? suggestRestaurantName(drafts.map((draft) => draft.title))
+  );
 }
 
 /**

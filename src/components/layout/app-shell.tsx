@@ -514,7 +514,7 @@ export function AppShell() {
           await openDoc(doc, firstPage ? firstPage.file : null, updateRoute, access);
           return doc;
         }
-        const targetId = await ensureServerTarget(doc.title);
+        const targetId = await ensureServerTarget(doc);
         if (!targetId) {
           throw new StorageError(
             "unavailable",
@@ -565,7 +565,7 @@ export function AppShell() {
     }
     const doc = demoDoc ?? createSampleMenuDocument();
     if (signedInRef.current) {
-      const demoTarget = await ensureServerTarget(doc.title);
+      const demoTarget = await ensureServerTarget(doc);
       if (!demoTarget) {
         throw new StorageError(
           "unavailable",
