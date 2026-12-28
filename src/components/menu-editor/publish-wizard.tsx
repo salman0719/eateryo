@@ -607,7 +607,7 @@ export function PublishWizard({
                           className="rounded-lg border border-line-300 px-3 py-2 text-sm text-ink-900 placeholder:text-ink-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
                         />
                       </label>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
                         <button
                           type="submit"
                           disabled={renameBusy || renameValue.trim() === ""}
