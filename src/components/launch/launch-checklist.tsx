@@ -6,9 +6,10 @@
  * Signed out, it still shows the whole list — every step open, and no state
  * claimed about an account we have not read — with the sign-in prompt above
  * it, so the "Get started" call to action lands on the process itself rather
- * than on a wall. Signed in, it reports the account's real state: five steps
- * are derived on the server, and the one step only a human can confirm
- * (printing table cards) is a labelled manual tick stored on this device.
+ * than on a wall. Signed in, it reports the account's real state: every step
+ * but one is derived on the server, and the one step only a human can confirm
+ * (printing table cards) is a labelled manual tick stored on this device —
+ * open only after the menu is published and the café has its address.
  */
 
 import Link from "next/link";
@@ -47,6 +48,8 @@ function stepHref(step: LaunchStep): string {
   // in Settings is the only place that can print them for every open menu at
   // once.
   if (step.id === "cards") return "/settings#tables-qr";
+  // The café address is claimed or changed in Settings → General.
+  if (step.id === "address") return "/settings#general";
   // Orders start at a table card, which is printed from the same tab.
   if (step.id === "order") return "/settings#tables-qr";
   return "/";
@@ -62,6 +65,8 @@ function stepActionLabel(step: LaunchStep): string {
       return "Open Tables & QR";
     case "publish":
       return "Publish";
+    case "address":
+      return "Choose your café address";
     case "order":
       return "Open Tables & QR";
   }
@@ -71,21 +76,24 @@ function stepActionLabel(step: LaunchStep): string {
 const SIGNED_OUT_STEPS = previewLaunchSteps();
 
 /**
- * The five steps, in order. One list serves both audiences: signed in it
- * carries the account's real state and the manual print tick; signed out it
- * is the same process with every step open and no detail line, since there is
- * no café state to describe.
+ * The steps, in order. One list serves both audiences: signed in it carries
+ * the account's real state and the manual print tick; signed out it is the
+ * same process with every step open and no detail line, since there is no
+ * café state to describe.
  */
 function ChecklistSteps({
   steps,
   details,
   onToggleCards,
+  cardsLocked = false,
 }: {
   steps: readonly LaunchStep[];
   /** Print each step's account state — never before an account has been read. */
   details: boolean;
   /** Present only signed in: the one tick only a human can give. */
   onToggleCards?: (next: boolean) => void;
+  /** Table cards wait for a published menu and a café address. */
+  cardsLocked?: boolean;
 }) {
   return (
     <ol className="mt-4 space-y-3">
@@ -126,12 +134,23 @@ function ChecklistSteps({
                     {stepActionLabel(step)}
                   </Link>
                   {showTick ? (
-                    <label className="flex items-center gap-1.5 text-xs text-ink-600">
+                    <label
+                      className={
+                        "flex items-center gap-1.5 text-xs " +
+                        (cardsLocked ? "text-ink-400" : "text-ink-600")
+                      }
+                      title={
+                        cardsLocked
+                          ? "Publish the menu and choose the café address first."
+                          : "Tick this on the device you printed from."
+                      }
+                    >
                       <input
                         type="checkbox"
                         checked={step.done}
+                        disabled={cardsLocked}
                         onChange={(event) => onToggleCards?.(event.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-line-300 accent-accent-700"
+                        className="h-3.5 w-3.5 rounded border-line-300 accent-accent-700 disabled:opacity-50"
                       />
                       {step.done ? "I printed them (untick to undo)" : "I printed them"}
                     </label>
@@ -350,6 +369,8 @@ export function LaunchChecklist() {
   );
   const progress = verifiedProgress(steps);
   const allDone = steps.every((step) => step.done);
+  /** A card with no working address is a wasted print: both must be true. */
+  const cardsLocked = !(status.publishedCount > 0 && status.hasCafeAddress);
 
   return (
     <div className="space-y-4">
@@ -372,7 +393,12 @@ export function LaunchChecklist() {
           />
         </div>
 
-        <ChecklistSteps steps={steps} details onToggleCards={toggleCardsPrinted} />
+        <ChecklistSteps
+          steps={steps}
+          details
+          onToggleCards={toggleCardsPrinted}
+          cardsLocked={cardsLocked}
+        />
 
         {allDone ? (
           <p className="mt-4 flex items-start gap-2 rounded-lg bg-surface-100 px-3 py-2 text-xs text-ink-700">

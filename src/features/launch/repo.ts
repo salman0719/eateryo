@@ -17,7 +17,7 @@ import { hasAnyPrice } from "@/features/menu/menu-utils";
 import { menuDocumentSchema } from "@/features/menu/schema";
 import type { TenancyDb } from "@/features/tenancy/repo";
 import { getMonthlyUsageSummary } from "@/features/usage/repo";
-import { menu, order, publishedMenu, restaurantMembership } from "@/lib/db/schema";
+import { menu, order, publishedMenu, restaurant, restaurantMembership } from "@/lib/db/schema";
 
 import type { LaunchSnapshot, LaunchStatus } from "./schema";
 
@@ -57,6 +57,12 @@ export async function getLaunchSnapshot(
     .innerJoin(restaurantMembership, eq(restaurantMembership.restaurantId, order.restaurantId))
     .where(and(eq(restaurantMembership.userId, userId), eq(order.restaurantId, restaurantId)));
 
+  const addresses = await db
+    .select({ slug: restaurant.slug })
+    .from(restaurant)
+    .innerJoin(restaurantMembership, eq(restaurantMembership.restaurantId, restaurant.id))
+    .where(and(eq(restaurantMembership.userId, userId), eq(restaurant.id, restaurantId)));
+
   let unpricedItems = 0;
   let reviewNotes = 0;
   let unreadableMenus = 0;
@@ -78,6 +84,7 @@ export async function getLaunchSnapshot(
     menuCount: menus.length,
     publishedCount: publications.length,
     orderCount: Number(orders[0]?.value ?? 0),
+    hasCafeAddress: Boolean(addresses[0]?.slug),
     unpricedItems,
     reviewNotes,
     unreadableMenus,

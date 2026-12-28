@@ -1,16 +1,23 @@
 /**
- * The onboarding checklist: extract → review → print table cards → publish
- * → first order.
+ * The onboarding checklist: extract → review → publish → choose the café
+ * address → print table cards → first order.
  *
- * Four of the five steps are derived from real server state. Printing is the
- * exception — the server cannot see a printer — so that step is marked
+ * Every step except printing is derived from real server state. Printing is
+ * the exception — the server cannot see a printer — so that step is marked
  * `manual` and the browser remembers the tick, labelled as such. A checklist
  * that claims "done" for something we did not observe would be a lie.
  */
 
 import type { LaunchSnapshot } from "./schema";
 
-export const LAUNCH_STEP_IDS = ["extract", "review", "cards", "publish", "order"] as const;
+export const LAUNCH_STEP_IDS = [
+  "extract",
+  "review",
+  "publish",
+  "address",
+  "cards",
+  "order",
+] as const;
 
 export type LaunchStepId = (typeof LAUNCH_STEP_IDS)[number];
 
@@ -36,6 +43,7 @@ const NOTHING_YET: LaunchSnapshot = {
   menuCount: 0,
   publishedCount: 0,
   orderCount: 0,
+  hasCafeAddress: false,
   unpricedItems: 0,
   reviewNotes: 0,
   unreadableMenus: 0,
@@ -69,21 +77,39 @@ export function launchSteps(snapshot: LaunchSnapshot): LaunchStep[] {
           : `${plural(reviewLeft, "item")} still need a look`,
     },
     {
+      id: "publish",
+      title: "Publish the menu",
+      guidance:
+        "Publishing makes the menu orderable at your tables. The first publish also creates the café if you own none.",
+      done: published,
+      manual: false,
+      detail: published ? "Offered at your table cards" : "Not published yet",
+    },
+    {
+      id: "address",
+      title: "Choose your café address",
+      guidance:
+        "Chosen on the publish form, beside the café name (or later in Settings → General). It goes on your table cards and share links.",
+      done: snapshot.hasCafeAddress,
+      manual: false,
+      detail: snapshot.hasCafeAddress
+        ? "Your café address is live"
+        : published
+          ? "No address chosen yet"
+          : "Chosen with the café name on the publish form",
+    },
+    {
       id: "cards",
       title: "Print the table cards",
       guidance:
         "Open Settings → Tables & QR and print one card per table; each card covers every open menu.",
       done: false,
       manual: true,
-      detail: "Tick this on the device you printed from — we can't see your printer",
-    },
-    {
-      id: "publish",
-      title: "Publish the menu",
-      guidance: "Publishing makes the menu orderable at your tables.",
-      done: published,
-      manual: false,
-      detail: published ? "Offered at your table cards" : "Not published yet",
+      detail: !published
+        ? "Publish the menu and choose the café address first"
+        : !snapshot.hasCafeAddress
+          ? "Needs the café address first"
+          : "Tick this on the device you printed from — we can't see your printer",
     },
     {
       id: "order",
@@ -100,7 +126,7 @@ export function launchSteps(snapshot: LaunchSnapshot): LaunchStep[] {
 }
 
 /**
- * The same five steps before an account is read, so the signed-out launch
+ * The same steps before an account is read, so the signed-out launch
  * page can show the whole process instead of only a sign-in prompt. Nothing
  * is ticked: a step is done when the server sees it, and there is no server
  * answer yet. The surfaces using this hide each step's `detail`, which would

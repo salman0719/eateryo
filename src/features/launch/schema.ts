@@ -13,6 +13,8 @@ export const launchSnapshotSchema = z.object({
   menuCount: z.number().int().nonnegative(),
   publishedCount: z.number().int().nonnegative(),
   orderCount: z.number().int().nonnegative(),
+  /** True once the café has its address (chosen at publish or in Settings). */
+  hasCafeAddress: z.boolean(),
   /** Items with no price — the review step's first signal. */
   unpricedItems: z.number().int().nonnegative(),
   /** Items the AI or the owner flagged for review. */
