@@ -13,7 +13,6 @@ import type { DinerTheme } from "@/features/diner-theme/schema";
 import type { TenancyDb } from "@/features/tenancy/repo";
 import { accessFromMembership, can, getMembershipAccess } from "@/features/tenancy/policy";
 import { menuDocumentSchema, type MenuDocument } from "@/features/menu/schema";
-import { menuSlugSchema } from "@/features/publishing/schema";
 import { isSlug, slugCandidates, slugifyMenuTitle } from "@/features/publishing/slug";
 import {
   isTimeZone,
@@ -21,6 +20,8 @@ import {
   type MenuAvailability,
 } from "@/features/availability/schema";
 import { isMenuOpenAt } from "@/features/availability/open-at";
+
+import { cafeAddressSchema, isReservedCafeAddress } from "./cafe-address";
 
 /**
  * Server repository for the multi-menu table landing
@@ -208,15 +209,15 @@ export async function setRestaurantSlugForUser(
   if (!can(access, "tables.link")) {
     throw new TableRepoError("forbidden", "Only the restaurant owner can change its link.");
   }
-  const parsed = menuSlugSchema.safeParse(slug);
+  const parsed = cafeAddressSchema.safeParse(slug);
   if (!parsed.success) {
     throw new TableRepoError(
       "invalid",
-      parsed.error.issues[0]?.message ?? "That link is not valid."
+      parsed.error.issues[0]?.message ?? "That address is not valid."
     );
   }
   if (await restaurantSlugTakenByAnother(db, parsed.data, restaurantId)) {
-    throw new TableRepoError("slug_taken", "That link is already used by another restaurant.");
+    throw new TableRepoError("slug_taken", "That address is already used by another café.");
   }
   try {
     const updated = await db
@@ -230,7 +231,7 @@ export async function setRestaurantSlugForUser(
   } catch (error) {
     if (error instanceof TableRepoError) throw error;
     if (isUniqueViolation(error)) {
-      throw new TableRepoError("slug_taken", "That link was just taken. Try another.");
+      throw new TableRepoError("slug_taken", "That address was just taken. Try another.");
     }
     throw error;
   }
@@ -260,6 +261,8 @@ export async function ensureRestaurantSlug(
   if (!row) throw new TableRepoError("not_found", "That restaurant does not exist.");
   if (row.slug) return { id: row.id, name: row.name, slug: row.slug };
   for (const candidate of slugCandidates(slugifyMenuTitle(row.name))) {
+    // A reserved name is never a café, even when the café is named after one.
+    if (isReservedCafeAddress(candidate)) continue;
     if (await restaurantSlugTakenByAnother(db, candidate, restaurantId)) continue;
     try {
       const updated = await db
@@ -305,6 +308,15 @@ async function restaurantSlugTakenByAnother(
     .from(restaurant)
     .where(eq(restaurant.slug, slug));
   return rows.some((row) => row.id !== restaurantId);
+}
+
+/** True when any café already uses this address (used for availability checks). */
+export async function isCafeAddressTaken(db: TenancyDb, slug: string): Promise<boolean> {
+  const rows = await db
+    .select({ id: restaurant.id })
+    .from(restaurant)
+    .where(eq(restaurant.slug, slug));
+  return rows.length > 0;
 }
 
 /** Public: a restaurant by its café address slug, or null. */

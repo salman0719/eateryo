@@ -27,6 +27,7 @@ const restaurantLinkSchema = z.object({
 });
 
 const restaurantLinkEnvelope = z.object({ restaurant: restaurantLinkSchema });
+const cafeAddressAvailabilitySchema = z.object({ slug: z.string(), available: z.boolean() });
 
 const errorEnvelope = z.object({
   error: z.object({ code: z.string(), message: z.string() }),
@@ -127,6 +128,19 @@ export async function setRestaurantLink(
     slugUrl(restaurantId),
     jsonInit("PUT", { slug }),
     (payload) => restaurantLinkEnvelope.parse(payload).restaurant
+  );
+}
+
+/**
+ * Is this café address free? Advisory: asked while the owner types, before
+ * a save or publish. A malformed or reserved address rejects with
+ * `invalid` and the server's message.
+ */
+export async function fetchCafeAddressAvailable(slug: string): Promise<boolean> {
+  return requestJson(
+    `/api/cafe-address?slug=${encodeURIComponent(slug)}`,
+    undefined,
+    (payload) => cafeAddressAvailabilitySchema.parse(payload).available
   );
 }
 

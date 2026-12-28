@@ -1,5 +1,7 @@
 import { isSlug } from "@/features/publishing/slug";
 
+import { isReservedCafeAddress } from "./cafe-address";
+
 /**
  * Subdomain → restaurant resolution (slice 5).
  *
@@ -14,23 +16,6 @@ import { isSlug } from "@/features/publishing/slug";
 
 /** Local dev root: browsers map `*.localhost` to the dev machine. */
 const LOCAL_ROOT_DOMAIN = "localhost";
-
-/** Subdomains that are product surfaces, never a café. */
-const RESERVED_SUBDOMAINS = new Set([
-  "www",
-  "app",
-  "api",
-  "admin",
-  "static",
-  "assets",
-  "mail",
-  "blog",
-  "help",
-  "status",
-  "dev",
-  "staging",
-  "preview",
-]);
 
 /**
  * The restaurant slug for a request host, or null when the host is not a
@@ -58,6 +43,6 @@ export function restaurantSlugFromHost(
   else if (bare.endsWith(`.${LOCAL_ROOT_DOMAIN}`)) cafeRoot = LOCAL_ROOT_DOMAIN;
   if (!cafeRoot) return null;
   const sub = bare.slice(0, -(cafeRoot.length + 1));
-  if (!sub || sub.includes(".") || RESERVED_SUBDOMAINS.has(sub)) return null;
+  if (!sub || sub.includes(".") || isReservedCafeAddress(sub)) return null;
   return isSlug(sub) ? sub : null;
 }
