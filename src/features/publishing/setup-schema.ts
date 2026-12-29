@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { menuDocumentSchema } from "@/features/menu/schema";
+import { cafeAddressSchema } from "@/features/tables/cafe-address";
 
 import { menuSlugSchema, publicationStatusSchema } from "./schema";
 
@@ -25,6 +26,12 @@ export const publishSetupBodySchema = z.object({
   restaurantId: z.string().trim().min(1).optional(),
   /** Used only to create a restaurant when the caller owns none. */
   restaurantName: z.string().trim().min(1).max(120).optional(),
+  /**
+   * The café address chosen on the publish form. Used when the café is new
+   * or has no address yet; a café that already has a different address is
+   * refused, so publishing can never move a live address.
+   */
+  restaurantSlug: cafeAddressSchema.optional(),
   /** Optional first-publish address; omitted means derive it from the title. */
   slug: menuSlugSchema.optional(),
 });
@@ -36,6 +43,8 @@ export const publishSetupResultSchema = z.object({
   restaurant: z.object({
     id: z.string().min(1),
     name: z.string().min(1),
+    /** The café address that is live after this publish. */
+    slug: z.string().nullable(),
   }),
   /** What this request added, so the UI can celebrate without guessing. */
   created: z.object({

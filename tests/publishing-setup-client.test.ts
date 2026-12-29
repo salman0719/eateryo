@@ -15,7 +15,7 @@ const publication = {
 
 const success = {
   publication,
-  restaurant: { id: "r-1", name: "Sunny Side Café" },
+  restaurant: { id: "r-1", name: "Sunny Side Café", slug: "sunny-side-cafe" },
   created: { restaurant: true, menu: true },
 };
 
@@ -38,9 +38,11 @@ describe("publishMenuWithSetup", () => {
     const result = await publishMenuWithSetup("menu id/1", {
       slug: "lunch",
       restaurantName: "Sunny Side Café",
+      restaurantSlug: "sunny-side-cafe",
     });
 
     expect(result.publication.isLive).toBe(true);
+    expect(result.restaurant.slug).toBe("sunny-side-cafe");
     expect(result.created).toEqual({ restaurant: true, menu: true });
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe("/api/menus/menu%20id%2F1/publish-setup");
@@ -48,6 +50,7 @@ describe("publishMenuWithSetup", () => {
     expect(JSON.parse(String(init.body))).toEqual({
       slug: "lunch",
       restaurantName: "Sunny Side Café",
+      restaurantSlug: "sunny-side-cafe",
     });
   });
 

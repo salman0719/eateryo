@@ -4,7 +4,12 @@ import { describe, expect, it } from "vitest";
 
 import { DinerChooser, TablePick } from "../src/components/order/diner-chooser";
 import { cafeBaseUrl, cafeTableUrl, dinerPath, dinerUrl } from "../src/features/orders/table-links";
-import { restaurantSlugFromHost } from "../src/features/tables/subdomain";
+import {
+  cafeRootFromOrigin,
+  restaurantSlugFromHost,
+  restaurantSlugFromHostWithRoots,
+} from "../src/features/tables/subdomain";
+import { cafeRootFromHost } from "../src/features/tables/cafe-address";
 
 /**
  * Slice 5: the subdomain diner entry. The subdomain names the café, so table
@@ -134,6 +139,41 @@ describe("restaurantSlugFromHost", () => {
     expect(restaurantSlugFromHost("not a slug.eateryo.com", root)).toBeNull();
     expect(restaurantSlugFromHost(null, root)).toBeNull();
     expect(restaurantSlugFromHost("", root)).toBeNull();
+  });
+});
+
+describe("dynamic café root", () => {
+  it("follows the host the app is served from", () => {
+    expect(cafeRootFromHost("eateryo.com")).toBe("eateryo.com");
+    expect(cafeRootFromHost("www.eateryo.com")).toBe("eateryo.com");
+    expect(cafeRootFromHost("preview.eateryo.com")).toBe("preview.eateryo.com");
+    expect(cafeRootFromHost("localhost:3200")).toBe("localhost");
+    expect(cafeRootFromHost("duck-fat.localhost:3200")).toBe("localhost");
+    expect(cafeRootFromHost("127.0.0.1:3200")).toBeNull();
+    expect(cafeRootFromHost("192.168.1.107:3200")).toBeNull();
+    expect(cafeRootFromHost(null)).toBeNull();
+  });
+
+  it("routes a preview-style café subdomain under the configured root", () => {
+    const root = "eateryo.com";
+    expect(restaurantSlugFromHostWithRoots("sunny-side.eateryo.com", root)).toBe("sunny-side");
+    expect(restaurantSlugFromHostWithRoots("sunny-side.preview.eateryo.com", root)).toBe(
+      "sunny-side"
+    );
+    expect(restaurantSlugFromHostWithRoots("preview.eateryo.com", root)).toBeNull();
+    expect(restaurantSlugFromHostWithRoots("sunny-side.preview.eateryo.com:443", root)).toBe(
+      "sunny-side"
+    );
+    expect(restaurantSlugFromHostWithRoots("a.b.eateryo.com", root)).toBeNull();
+    expect(restaurantSlugFromHostWithRoots("eateryo.vercel.app", root)).toBeNull();
+  });
+
+  it("reads the root from the café origin a page was served on", () => {
+    expect(cafeRootFromOrigin("https://sunny-side.eateryo.com", "sunny-side")).toBe("eateryo.com");
+    expect(cafeRootFromOrigin("https://sunny-side.preview.eateryo.com", "sunny-side")).toBe(
+      "preview.eateryo.com"
+    );
+    expect(cafeRootFromOrigin("https://eateryo.com", "sunny-side")).toBe("eateryo.com");
   });
 });
 

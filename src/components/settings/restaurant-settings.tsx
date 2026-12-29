@@ -7,6 +7,7 @@ import { AccountPasswordCard } from "@/components/settings/account-password-card
 import { TablesQrSettings } from "@/components/tables/restaurant-tables";
 import { CommitInput } from "@/components/menu-editor/fields";
 import { BrandCard } from "@/components/settings/brand-card";
+import { CafeAddressCard } from "@/components/settings/cafe-address-card";
 import { DinerLookCard } from "@/components/settings/diner-look-card";
 import { OrderAlertsCard } from "@/components/settings/order-alerts";
 import { PaymentsCard } from "@/components/settings/payments-card";
@@ -231,7 +232,8 @@ export function RestaurantSettings({
             <div className="rounded-2xl border border-line-200 bg-surface-base p-5">
               <h3 className="text-sm font-bold tracking-tight text-ink-900">Name</h3>
               <p className="mt-1 text-xs leading-5 text-ink-500">
-                Shown to your team and on your published menu pages.
+                Shown to your team and your table cards. Renaming the café does not change its
+                address.
               </p>
               <div className="mt-2 max-w-sm">
                 {canManageSettings ? (
@@ -245,6 +247,13 @@ export function RestaurantSettings({
                 )}
               </div>
             </div>
+
+            <CafeAddressCard
+              key={`address-${selected.id}`}
+              restaurantId={selected.id}
+              restaurantName={selected.name}
+              canManage={canManageSettings}
+            />
 
             {(canManageSettings || selectedOption?.logo || selectedOption?.cover) &&
               selectedOption && (

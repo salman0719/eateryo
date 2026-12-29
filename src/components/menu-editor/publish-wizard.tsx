@@ -5,6 +5,12 @@ import { useEffect, useMemo, useState } from "react";
 import { MagicLinkForm } from "@/components/auth/magic-link-form";
 import { DinerThemeProvider } from "@/components/order/diner-theme";
 import { OrderPagePreview } from "@/components/order/order-page-preview";
+import {
+  CafeAddressField,
+  useCafeAddressRoot,
+  type CafeAddressFieldStatus,
+} from "@/components/tables/cafe-address-field";
+import { ShareLinks } from "@/components/tables/share-links";
 import { JourneySteps } from "@/components/ui/journey-steps";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PhoneFrame } from "@/components/ui/phone-frame";
@@ -27,9 +33,11 @@ import {
   resolveWizardRestaurant,
   saveWizardLinkSent,
   saveWizardState,
+  wizardCafeAddress,
   type PublishWizardState,
 } from "@/features/publishing/wizard-state";
-import type { RestaurantOption } from "@/features/tenancy/client";
+import { suggestCafeAddress } from "@/features/tables/cafe-address";
+import { renameRestaurant, type RestaurantOption } from "@/features/tenancy/client";
 
 import { AvailabilityPanel } from "./availability-panel";
 
@@ -45,7 +53,8 @@ function errorCopy(error: unknown): string {
       case "invalid":
         return error.message;
       case "slug_taken":
-        return "That address is already used by another menu at this café. Try publishing again.";
+        // The server names what is taken: the café address or the menu link.
+        return error.message || "That address is already used. Try another.";
       default:
         return "Could not reach the server. Your draft is safe in this browser — try again.";
     }
@@ -130,8 +139,12 @@ interface PublishWizardProps {
   restaurantsLoading: boolean;
   /** The shell updates its account/menu state from this result. */
   onPublished: (result: PublishSetupResult) => void;
+  /** The café was renamed on this form; the shell files the new name. */
+  onRestaurantRenamed: (restaurant: RestaurantOption) => void;
   onBack: () => void;
   onOpenTables: () => void;
+  /** Opens Settings → General, where a live café address can be changed. */
+  onOpenSettings?: () => void;
   onOpenEditor: () => void;
   /**
    * Signed-in escape hatch: the draft is already saved, so the owner may
@@ -174,13 +187,16 @@ export function PublishWizard({
   ownedRestaurants,
   restaurantsLoading,
   onPublished,
+  onRestaurantRenamed,
   onBack,
   onOpenTables,
+  onOpenSettings,
   onOpenEditor,
   onSkip,
   showJourney = true,
   backLabel = "← Back to editing",
 }: PublishWizardProps) {
+  const addressRoot = useCafeAddressRoot();
   const fallback = useMemo(() => defaultWizardState(doc), [doc]);
   const [form, setForm] = useState<PublishWizardState>(() => loadWizardState(doc.id, fallback));
   /** Opened from the review screen, so the three-stop journey continues here. */
@@ -197,6 +213,11 @@ export function PublishWizard({
   const [showHours, setShowHours] = useState(false);
   /** The café name is confirmed by default; "Change" reveals the field. */
   const [nameEditing, setNameEditing] = useState(false);
+  /** An owner of one café can rename it here; Settings holds the same control. */
+  const [renameEditing, setRenameEditing] = useState(false);
+  const [renameValue, setRenameValue] = useState("");
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   useEffect(() => {
     saveWizardState(doc.id, form);
@@ -238,6 +259,33 @@ export function PublishWizard({
   /** A café we can name confidently: the field stays hidden until asked. */
   const confirmedName = choice.kind === "create" ? choice.name : "";
   const nameFieldVisible = nameEditing || confirmedName === "";
+  const chosenRestaurant =
+    choice.kind === "existing"
+      ? (ownedRestaurants.find((restaurant) => restaurant.id === choice.id) ?? null)
+      : null;
+  /** The single café this account owns, when there is exactly one. */
+  const onlyOwned = ownedRestaurants.length === 1 ? (ownedRestaurants[0] ?? null) : null;
+  /** The live address of the café being published under; null when it has none. */
+  const liveAddress = chosenRestaurant?.slug ?? null;
+  /** A new café or one without an address picks one on this form. */
+  const needsAddress =
+    choice.kind === "create" || (choice.kind === "existing" && liveAddress === null);
+  const addressName = choice.kind === "create" || choice.kind === "existing" ? choice.name : "";
+  const addressSuggestion = suggestCafeAddress(addressName);
+  const addressValue = needsAddress
+    ? wizardCafeAddress({
+        restaurantName: addressName,
+        restaurantSlug: form.restaurantSlug,
+        addressEdited: form.addressEdited,
+      })
+    : "";
+  /** The last reported field status, keyed by the value it belongs to. */
+  const [addressCheck, setAddressCheck] = useState<{
+    value: string;
+    status: CafeAddressFieldStatus;
+  }>({ value: "", status: "checking" });
+  const addressReady =
+    !needsAddress || (addressCheck.value === addressValue && addressCheck.status === "ok");
   const checking = signedIn && checkedFor !== publicationKey;
   const canSubmit =
     signedIn &&
@@ -245,11 +293,39 @@ export function PublishWizard({
     !restaurantsLoading &&
     !checking &&
     !busy &&
-    (choice.kind === "existing" || choice.kind === "create");
+    (choice.kind === "existing" || choice.kind === "create") &&
+    addressReady;
 
   function update(patch: Partial<PublishWizardState>) {
     setForm((current) => ({ ...current, ...patch }));
     setError(null);
+  }
+
+  function startRename(name: string) {
+    setRenameValue(name);
+    setRenameError(null);
+    setRenameEditing(true);
+  }
+
+  async function handleRenameCafe() {
+    if (!onlyOwned || renameBusy) return;
+    const next = renameValue.trim();
+    if (!next) return;
+    if (next === onlyOwned.name) {
+      setRenameEditing(false);
+      return;
+    }
+    setRenameBusy(true);
+    setRenameError(null);
+    try {
+      const updated = await renameRestaurant(onlyOwned.id, next);
+      onRestaurantRenamed(updated);
+      setRenameEditing(false);
+    } catch {
+      setRenameError("Could not rename the café. Try again.");
+    } finally {
+      setRenameBusy(false);
+    }
   }
 
   async function handlePublish() {
@@ -264,6 +340,7 @@ export function PublishWizard({
           : choice.kind === "create"
             ? { restaurantName: choice.name }
             : {}),
+        ...(needsAddress && addressValue ? { restaurantSlug: addressValue } : {}),
       });
       setPublished(result.publication);
       setSubmitResult(result);
@@ -286,6 +363,8 @@ export function PublishWizard({
       null;
     const successBrand =
       ownedRestaurants.find((restaurant) => restaurant.id === published.restaurantId) ?? null;
+    /** The café address that is live now (chosen on the form or already set). */
+    const liveSlug = submitResult?.restaurant.slug ?? successBrand?.slug ?? null;
 
     return (
       <div className="flex w-full flex-col gap-5">
@@ -301,8 +380,8 @@ export function PublishWizard({
               {submitResult?.created.restaurant
                 ? `We created “${submitResult.restaurant.name}” for you — rename it in Settings whenever you like. `
                 : ""}
-              Diners scan a table card and order from this menu; orders land on your board. There is
-              no public menu page, so there is no link to share.
+              Diners scan a table card and order from this menu; orders land on your board. Your
+              café address is where those cards and your share links point.
             </p>
           </div>
           {/* After a capture publish the review is gone (the shell clears the
@@ -322,6 +401,40 @@ export function PublishWizard({
 
         <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
           <section className="flex min-w-0 flex-col gap-4 rounded-2xl border border-line-200 bg-surface-base p-5">
+            {liveSlug && (
+              <div className="rounded-xl border border-line-200 bg-surface-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+                      Your café address
+                    </p>
+                    <p className="mt-0.5 text-sm font-semibold text-ink-900">
+                      {liveSlug}.{addressRoot}
+                    </p>
+                  </div>
+                  <span className="rounded-full border border-success-300 bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-800">
+                    Live
+                  </span>
+                </div>
+                <p className="mt-1 text-xs leading-5 text-ink-600">
+                  This is the address on your table cards and share links.
+                </p>
+                {onOpenSettings && (
+                  <button
+                    type="button"
+                    onClick={onOpenSettings}
+                    className="mt-2 rounded-full border border-line-300 bg-surface-base px-3 py-1 text-xs font-medium text-ink-700 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                  >
+                    Change address in Settings
+                  </button>
+                )}
+              </div>
+            )}
+
+            {liveSlug && restaurantName && (
+              <ShareLinks slug={liveSlug} restaurantName={restaurantName} />
+            )}
+
             <div className="rounded-xl border border-line-200 bg-surface-50 p-4">
               <h2 className="text-sm font-semibold text-ink-900">Next: print a table card</h2>
               <p className="mt-1 text-xs leading-5 text-ink-600">
@@ -472,10 +585,69 @@ export function PublishWizard({
                       </button>
                     </div>
                   )
-                ) : ownedRestaurants.length === 1 && ownedRestaurants[0] ? (
-                  <p className="mt-1 rounded-lg bg-surface-50 px-3 py-2 text-sm text-ink-800">
-                    Publishing under <span className="font-medium">{ownedRestaurants[0].name}</span>
-                  </p>
+                ) : onlyOwned ? (
+                  renameEditing ? (
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        void handleRenameCafe();
+                      }}
+                      className="mt-2 flex flex-col gap-1"
+                    >
+                      <label className="flex flex-col gap-1 text-xs font-medium text-ink-600">
+                        Café name
+                        <input
+                          type="text"
+                          value={renameValue}
+                          onChange={(event) => {
+                            setRenameValue(event.target.value);
+                            setRenameError(null);
+                          }}
+                          placeholder="e.g. Sunny Side Café"
+                          autoFocus
+                          className="rounded-lg border border-line-300 px-3 py-2 text-sm text-ink-900 placeholder:text-ink-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                        />
+                      </label>
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <button
+                          type="submit"
+                          disabled={renameBusy || renameValue.trim() === ""}
+                          className="rounded-full bg-accent-700 px-3 py-1 text-xs font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                        >
+                          {renameBusy ? "Saving…" : "Save name"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRenameEditing(false);
+                            setRenameError(null);
+                          }}
+                          disabled={renameBusy}
+                          className="rounded-full border border-line-300 bg-surface-base px-3 py-1 text-xs font-medium text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                      {renameError && (
+                        <p role="alert" className="text-xs text-danger-700">
+                          {renameError}
+                        </p>
+                      )}
+                    </form>
+                  ) : (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-surface-50 px-3 py-2">
+                      <p className="text-sm text-ink-800">
+                        Publishing under <span className="font-medium">{onlyOwned.name}</span>
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => startRename(onlyOwned.name)}
+                        className="rounded-full border border-line-300 bg-surface-base px-2.5 py-0.5 text-xs font-medium text-ink-600 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                      >
+                        Change
+                      </button>
+                    </div>
+                  )
                 ) : (
                   <label className="mt-2 flex flex-col gap-1 text-xs font-medium text-ink-600">
                     Publishing under
@@ -496,6 +668,66 @@ export function PublishWizard({
                   </label>
                 )}
               </div>
+
+              {choice.kind === "existing" && liveAddress && (
+                <div className="max-w-md rounded-xl border border-line-200 bg-surface-50 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+                        Café address
+                      </p>
+                      <p className="mt-0.5 text-sm font-semibold text-ink-900">
+                        {liveAddress}.{addressRoot}
+                      </p>
+                    </div>
+                    <span className="rounded-full border border-success-300 bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-800">
+                      Live
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs leading-5 text-ink-600">
+                    This café already has its address. It goes on its table cards and share links.
+                    To change it, open{" "}
+                    {onOpenSettings ? (
+                      <button
+                        type="button"
+                        onClick={onOpenSettings}
+                        className="font-semibold text-accent-800 underline underline-offset-2 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+                      >
+                        Settings → General
+                      </button>
+                    ) : (
+                      "Settings → General"
+                    )}
+                    .
+                  </p>
+                </div>
+              )}
+
+              {needsAddress && (
+                <div className="max-w-md">
+                  {choice.kind === "existing" && (
+                    <p className="mb-2 text-xs leading-5 text-ink-600">
+                      This café has no address yet. Choose one now — it goes on your table cards and
+                      share links.
+                    </p>
+                  )}
+                  <CafeAddressField
+                    value={addressValue}
+                    onChange={(next) => update({ restaurantSlug: next, addressEdited: true })}
+                    onUseSuggestion={() =>
+                      update({ restaurantSlug: addressSuggestion, addressEdited: false })
+                    }
+                    onStatus={(status) => setAddressCheck({ value: addressValue, status })}
+                    suggestion={addressSuggestion}
+                  />
+                  <p className="mt-1 text-xs leading-5 text-ink-500">
+                    The café address fills in from the café name. Edit it if you like: “Duck Fat
+                    Bistro” becomes{" "}
+                    <span className="font-medium">duck-fat-bistro.{addressRoot}</span>. Publish
+                    stays off until the address is free.
+                  </p>
+                </div>
+              )}
 
               {choice.kind === "choose" && (
                 <p className="rounded-xl bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-900">

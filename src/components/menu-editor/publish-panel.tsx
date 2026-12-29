@@ -4,8 +4,10 @@ import { useMemo } from "react";
 
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { StatusChip } from "@/components/ui/status-chip";
+import { useCafeAddressRoot } from "@/components/tables/cafe-address-field";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { suggestCafeAddress } from "@/features/tables/cafe-address";
 import type { MenuDocument } from "@/features/menu/schema";
 import {
   MENU_CHANGE_LABEL,
@@ -59,6 +61,14 @@ export interface PublishingControls {
    */
   liveDoc: MenuDocument | null;
   liveDocState: "idle" | "loading" | "ready" | "error";
+  /**
+   * The café's live address slug, or null when it has none yet. Publishing a
+   * menu without one assigns a free address from the café name, so the panel
+   * shows the result here instead of leaving it unseen.
+   */
+  cafeSlug?: string | null;
+  /** Opens Settings → General, where the café address can be changed. */
+  onOpenSettings?: () => void;
   onPublish: () => void;
   onUnpublish: () => void;
 }
@@ -70,6 +80,8 @@ interface PublishPanelProps {
   draftDoc: MenuDocument;
   /** Opens the R1 publish wizard for a menu that is not in the account yet. */
   onStartWizard?: () => void;
+  /** The café's name, used to show the address suggestion before the first publish. */
+  restaurantName?: string | null;
 }
 
 /**
@@ -215,7 +227,13 @@ function ChangeList({
   );
 }
 
-export function PublishPanel({ signedIn, controls, draftDoc, onStartWizard }: PublishPanelProps) {
+export function PublishPanel({
+  signedIn,
+  controls,
+  draftDoc,
+  onStartWizard,
+  restaurantName = null,
+}: PublishPanelProps) {
   const { confirm, dialog } = useConfirm();
   const {
     status,
@@ -227,9 +245,19 @@ export function PublishPanel({ signedIn, controls, draftDoc, onStartWizard }: Pu
     onRetryAccountCheck,
     liveDoc,
     liveDocState,
+    cafeSlug = null,
+    onOpenSettings,
     onPublish,
     onUnpublish,
   } = controls;
+  const addressRoot = useCafeAddressRoot();
+  const addressSuggestion = restaurantName ? suggestCafeAddress(restaurantName) : "";
+  /**
+   * A café with no address yet must confirm one before its first publish,
+   * the same way the publish form does — never a silent derived address.
+   * Without a wizard to open, the server keeps its derive-from-name rule.
+   */
+  const needsAddressStep = loaded && !cafeSlug && status?.isLive !== true && Boolean(onStartWizard);
   const needsPublish = needsPublishOf(status);
   const summary = useMemo(
     () => (liveDoc ? summarizeMenuChanges(liveDoc, draftDoc) : null),
@@ -394,6 +422,57 @@ export function PublishPanel({ signedIn, controls, draftDoc, onStartWizard }: Pu
         </div>
       )}
 
+      {loaded && cafeSlug && (
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-200 bg-surface-50 px-3 py-2">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold tracking-wide text-ink-500 uppercase">
+              Café address
+            </p>
+            <p className="mt-0.5 text-xs font-semibold break-all text-ink-900">
+              {cafeSlug}.{addressRoot}
+            </p>
+          </div>
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="shrink-0 rounded-full border border-line-300 bg-surface-base px-2.5 py-1 text-xs font-medium text-ink-700 transition-colors hover:border-accent-700 hover:text-accent-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700"
+            >
+              Change in Settings
+            </button>
+          )}
+        </div>
+      )}
+
+      {loaded && !cafeSlug && (needsAddressStep || addressSuggestion) && (
+        <p className="mt-2 text-xs leading-5 text-ink-600">
+          {needsAddressStep ? (
+            <>
+              Publishing asks you to confirm your café address first — it goes on your table cards
+              and share links.
+              {addressSuggestion ? (
+                <>
+                  {" "}
+                  We suggest{" "}
+                  <span className="font-medium text-ink-800">
+                    {addressSuggestion}.{addressRoot}
+                  </span>
+                  , and you can edit it.
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              Your café address is picked from the café name when you publish, like{" "}
+              <span className="font-medium text-ink-800">
+                {addressSuggestion}.{addressRoot}
+              </span>
+              . You can change it in Settings later.
+            </>
+          )}
+        </p>
+      )}
+
       {/*
         One row, one edge each: the primary action on the right, the
         reversible Unpublish opposite it. Stacked, they cost a phone a whole
@@ -425,7 +504,7 @@ export function PublishPanel({ signedIn, controls, draftDoc, onStartWizard }: Pu
           )}
           <button
             type="button"
-            onClick={onPublish}
+            onClick={() => (needsAddressStep && onStartWizard ? onStartWizard() : onPublish())}
             disabled={busy}
             className="ml-auto shrink-0 rounded-full bg-accent-700 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 sm:px-3"
           >

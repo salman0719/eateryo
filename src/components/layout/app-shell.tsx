@@ -79,6 +79,7 @@ import {
   docForRoutedMenu,
   forgetPendingNewMenu,
   isPendingNewMenu,
+  shouldWaitForDraftClaim,
 } from "@/features/menus/routed-doc";
 
 /**
@@ -112,6 +113,7 @@ export function AppShell() {
   // so every screen reads the same list and the same membership markers.
   const {
     menus,
+    localDraftDoc,
     libraryLoading,
     libraryError,
     storageDown,
@@ -183,6 +185,9 @@ export function AppShell() {
   const restaurantsLoading = signedIn && workspace.pending;
   /** The café the shell acts in, from the provider above the shell. */
   const activeRestaurantId = activeWorkspace?.restaurantId ?? null;
+  /** The acting café's own record (name, brand, address), when owned. */
+  const activeRestaurant =
+    ownedRestaurantsForAccount.find((restaurant) => restaurant.id === activeRestaurantId) ?? null;
   // The one open document — its autosave, flush, conflict, photo, filing and
   // the files it imports — is its own unit, so nothing here writes a menu
   // behind the editor's back. The capture flow files through it.
@@ -514,7 +519,7 @@ export function AppShell() {
           await openDoc(doc, firstPage ? firstPage.file : null, updateRoute, access);
           return doc;
         }
-        const targetId = await ensureServerTarget(doc.title);
+        const targetId = await ensureServerTarget(doc);
         if (!targetId) {
           throw new StorageError(
             "unavailable",
@@ -565,7 +570,7 @@ export function AppShell() {
     }
     const doc = demoDoc ?? createSampleMenuDocument();
     if (signedInRef.current) {
-      const demoTarget = await ensureServerTarget(doc.title);
+      const demoTarget = await ensureServerTarget(doc);
       if (!demoTarget) {
         throw new StorageError(
           "unavailable",
@@ -670,8 +675,10 @@ export function AppShell() {
         ownedRestaurants={ownedRestaurantsForAccount}
         restaurantsLoading={restaurantsLoading}
         onPublished={handleWizardPublished}
+        onRestaurantRenamed={(restaurant) => workspace.addRestaurant(restaurant)}
         onBack={options.onBack}
         onOpenTables={() => navigate({ screen: "settings", tab: "tables-qr" })}
+        onOpenSettings={() => navigate({ screen: "settings", tab: "general" })}
         onOpenEditor={() => navigate({ screen: "editor", menuId: doc.id, mode: "edit" })}
         onSkip={options.onSkip}
         showJourney={options.showJourney}
@@ -967,6 +974,24 @@ export function AppShell() {
     openedRouteMenuRef.current = menuId;
     let cancelled = false;
 
+    // A signed-in magic-link return still holds the journey draft here: the
+    // sign-in claim is moving it to the account. Wait for that claim to
+    // settle so the account read cannot 404 and flash the wrong-browser card.
+    if (
+      shouldWaitForDraftClaim({
+        signedIn,
+        publishRoute: route.screen === "editor" && route.mode === "publish",
+        libraryLoading,
+        localDraftId: localDraftDoc?.id ?? null,
+        menuId,
+        onServer: serverIds.has(menuId),
+        mayFile: canFileBrowserDrafts || (restaurantList?.length ?? 0) === 0,
+      })
+    ) {
+      openedRouteMenuRef.current = null;
+      return;
+    }
+
     void (async () => {
       try {
         // An unanswered session decides nothing — the effect re-runs when
@@ -1033,6 +1058,11 @@ export function AppShell() {
     navigationReady,
     navigate,
     markMissingPublish,
+    libraryLoading,
+    localDraftDoc,
+    serverIds,
+    canFileBrowserDrafts,
+    restaurantList,
     // The open document's id and the library's own answers: stable reads, so
     // listing them never re-runs this effect on a render of its own.
     getOpenDocId,
@@ -1430,26 +1460,10 @@ export function AppShell() {
                   onServer={activeMenuOnServer}
                   accountCheckFailed={activeMenuAccountCheckFailed}
                   onRetryAccountCheck={retryAccountCheck}
-                  restaurantName={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.name ?? null
-                  }
-                  restaurantLogo={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.logo ?? null
-                  }
-                  restaurantCover={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.cover ?? null
-                  }
-                  restaurantTheme={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.dinerTheme ?? null
-                  }
+                  restaurantName={activeRestaurant?.name ?? null}
+                  restaurantLogo={activeRestaurant?.logo ?? null}
+                  restaurantCover={activeRestaurant?.cover ?? null}
+                  restaurantTheme={activeRestaurant?.dinerTheme ?? null}
                   restaurantId={activeRestaurantId}
                   onBrandChanged={(updated) => workspace.addRestaurant(updated)}
                   onStartPublish={() =>
@@ -1471,6 +1485,8 @@ export function AppShell() {
                     onRetryAccountCheck: retryAccountCheck,
                     liveDoc: liveDocMenuId === routedDoc.id ? liveDoc : null,
                     liveDocState: liveDocMenuId === routedDoc.id ? liveDocState : "idle",
+                    cafeSlug: activeRestaurant?.slug ?? null,
+                    onOpenSettings: () => navigate({ screen: "settings", tab: "general" }),
                     onPublish: () => void handlePublish(),
                     onUnpublish: () => void handleUnpublish(),
                   }}

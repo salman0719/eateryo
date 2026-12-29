@@ -13,6 +13,7 @@ import {
   ExtractionRequest,
   NO_USAGE,
   ProviderError,
+  providerErrorDetail,
   ProviderResult,
   ProviderUsage,
 } from "./provider";
@@ -137,9 +138,16 @@ export function createGroqProvider(options: GroqProviderOptions): ExtractionProv
       }
 
       if (!response.ok) {
-        // Server log only: status + model aid debugging without exposing
-        // keys, request bodies, or provider internals to the browser.
-        logEvent("error", "groq.request_failed", { requestId, model, status: response.status });
+        // Server log only: status, model, and a short redacted reason aid
+        // debugging without exposing keys, request bodies, or provider
+        // internals to the browser.
+        const detail = await providerErrorDetail(response);
+        logEvent("error", "groq.request_failed", {
+          requestId,
+          model,
+          status: response.status,
+          detail,
+        });
         if (response.status === 401 || response.status === 403) {
           throw new ProviderError("auth", "The server's AI credentials were rejected.");
         }

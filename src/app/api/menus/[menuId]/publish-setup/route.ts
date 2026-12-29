@@ -11,7 +11,7 @@ import { rejectCrossOrigin } from "@/lib/http/origin";
 /**
  * POST /api/menus/[menuId]/publish-setup — the publish wizard's one submit.
  *
- * Body: `{ doc?, restaurantId?, restaurantName?, theme, layout, slug? }`.
+ * Body: `{ doc?, restaurantId?, restaurantName?, restaurantSlug?, slug? }`.
  * The server creates a restaurant only when the caller owns none, copies a
  * browser-only draft into that restaurant, and publishes it. Existing
  * account menus are published from their stored revision (the local copy is

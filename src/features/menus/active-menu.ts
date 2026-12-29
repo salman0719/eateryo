@@ -11,7 +11,7 @@ import {
   parseImportedMenu,
   serializeMenu,
 } from "@/features/menu/import-export";
-import { suggestRestaurantName } from "@/features/menu/menu-utils";
+import { suggestRestaurantNameForDraft } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
 import { StorageError } from "@/features/menu/storage";
 import { useLibrary } from "@/features/menus/library-context";
@@ -146,7 +146,9 @@ export function useActiveMenu(options: ActiveMenuOptions) {
    * there is no café the caller may file in, and nothing is invented behind
    * anyone's back.
    */
-  async function ensureServerTarget(menuTitle: string): Promise<string | null> {
+  async function ensureServerTarget(
+    doc: Pick<MenuDocument, "title" | "source">
+  ): Promise<string | null> {
     if (!signedInRef.current || !accountKeyRef.current) return null;
     if (activeRestaurantId && signedInCanWrite) return activeRestaurantId;
     if (owned.length > 0 && owned[0]) {
@@ -159,7 +161,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       // to mean two cafés on a brand-new account.
       const created = await ensureFirstRestaurant(
         accountKeyRef.current,
-        suggestRestaurantName([menuTitle]) ?? "My restaurant"
+        suggestRestaurantNameForDraft(doc) ?? "My restaurant"
       );
       addRestaurant(created);
       return created.id;
@@ -196,7 +198,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
     // account. No local fallback — the error stays visible and the next
     // change retries, with the edits kept in memory meanwhile.
     if (isPendingNewMenu(doc.id) && signedInRef.current) {
-      const pendingTarget = await ensureServerTarget(doc.title);
+      const pendingTarget = await ensureServerTarget(doc);
       if (!pendingTarget) {
         setSaveState({
           kind: "error",
@@ -596,7 +598,7 @@ export function useActiveMenu(options: ActiveMenuOptions) {
       if (signedInRef.current) {
         // No browser copy is kept: the import files straight onto the
         // account. Storage being down changes nothing about that.
-        const importTarget = await ensureServerTarget(doc.title);
+        const importTarget = await ensureServerTarget(doc);
         if (!importTarget) {
           setImportError(
             options.cannotFileMenus()

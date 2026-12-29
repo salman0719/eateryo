@@ -128,6 +128,43 @@ describe("createGeminiProvider", () => {
     }
   });
 
+  it("logs a short redacted provider reason on failure", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const provider = createGeminiProvider({
+        apiKey: "secret-key",
+        requestId: "req-123",
+        fetchImpl: vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                error: {
+                  message: `The model is overloaded. Bearer abcdefghijklmnop AIza${"x".repeat(35)}`,
+                },
+              }),
+              { status: 503 }
+            )
+        ),
+      });
+      await provider
+        .generateText({ promptText: "p", images: [{ imageBase64: "AAA", mimeType: "image/png" }] })
+        .catch(() => undefined);
+      const line = spy.mock.calls
+        .map((args) => String(args[0]))
+        .find((text) => text.includes("gemini.request_failed"));
+      expect(line).toBeTruthy();
+      const record = JSON.parse(line ?? "{}") as Record<string, unknown>;
+      expect(record.status).toBe(503);
+      expect(record.requestId).toBe("req-123");
+      expect(record.detail).toContain("The model is overloaded.");
+      expect(record.detail).not.toContain("abcdefghijklmnop");
+      expect(record.detail).not.toContain(`AIza${"x".repeat(35)}`);
+      expect(record.detail).toContain("AIza[redacted]");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it("treats network failures and blocked content as errors", async () => {
     const offline = createGeminiProvider({
       apiKey: "k",

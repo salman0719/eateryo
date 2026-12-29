@@ -4,6 +4,7 @@ import { menu, restaurant, restaurantMembership } from "@/lib/db/schema";
 import type { RestaurantRole } from "@/lib/db/schema";
 import { menuDocumentSchema } from "@/features/menu/schema";
 import { createMenuForUser, MenuRepoError } from "@/features/menus/repo";
+import { setRestaurantSlugForUser, TableRepoError } from "@/features/tables/repo";
 import { createRestaurant, listRestaurantsForUser, type TenancyDb } from "@/features/tenancy/repo";
 
 import { PublicationRepoError, publishMenuForUser } from "./repo";
@@ -34,6 +35,7 @@ import type { PublishSetupInput, PublishSetupResult } from "./setup-schema";
 interface MenuForUser {
   restaurantId: string;
   restaurantName: string;
+  restaurantSlug: string | null;
   role: RestaurantRole;
 }
 
@@ -46,6 +48,7 @@ async function findMenuForUser(
     .select({
       restaurantId: menu.restaurantId,
       restaurantName: restaurant.name,
+      restaurantSlug: restaurant.slug,
       role: restaurantMembership.role,
     })
     .from(menu)
@@ -79,6 +82,26 @@ function mapMenuError(error: MenuRepoError): PublicationRepoError {
   }
 }
 
+function mapTableError(error: TableRepoError): PublicationRepoError {
+  switch (error.code) {
+    case "not_found":
+      return new PublicationRepoError("not_found", error.message);
+    case "forbidden":
+      return new PublicationRepoError("forbidden", error.message);
+    case "slug_taken":
+      return new PublicationRepoError("slug_taken", error.message);
+    case "invalid":
+    default:
+      return invalid(error.message);
+  }
+}
+
+interface SetupTarget {
+  id: string;
+  name: string;
+  slug: string | null;
+}
+
 export async function publishMenuWithSetupForUser(
   db: TenancyDb,
   userId: string,
@@ -86,9 +109,32 @@ export async function publishMenuWithSetupForUser(
   input: PublishSetupInput
 ): Promise<PublishSetupResult> {
   const existing = await findMenuForUser(db, userId, menuId);
-  let target: { id: string; name: string };
+  let target: SetupTarget;
   let createdRestaurant = false;
   let createdMenu = false;
+
+  /**
+   * Apply the address the owner chose on the publish form. A new café (or an
+   * existing one with no address yet) gets it; a café that already has a
+   * different live address is refused, because moving a live address is a
+   * Settings change with its own warning. Omitting the address keeps the old
+   * behaviour: a free one is derived from the café name when publishing.
+   */
+  async function applyChosenAddress(): Promise<void> {
+    const wanted = input.restaurantSlug;
+    if (!wanted) return;
+    if (target.slug && target.slug !== wanted) {
+      throw invalid("This café already has an address. Change it in Settings → General.");
+    }
+    if (target.slug === wanted) return;
+    try {
+      const saved = await setRestaurantSlugForUser(db, userId, target.id, wanted);
+      target = { ...target, slug: saved.slug };
+    } catch (error) {
+      if (error instanceof TableRepoError) throw mapTableError(error);
+      throw error;
+    }
+  }
 
   if (existing) {
     if (existing.role !== "owner") {
@@ -100,7 +146,12 @@ export async function publishMenuWithSetupForUser(
     if (input.restaurantId && input.restaurantId !== existing.restaurantId) {
       throw invalid("This menu already belongs to another restaurant.");
     }
-    target = { id: existing.restaurantId, name: existing.restaurantName };
+    target = {
+      id: existing.restaurantId,
+      name: existing.restaurantName,
+      slug: existing.restaurantSlug,
+    };
+    await applyChosenAddress();
   } else {
     // An id that belongs to someone else's menu is 404, exactly like a menu
     // that does not exist — ids across tenants stay unprobeable.
@@ -127,9 +178,9 @@ export async function publishMenuWithSetupForUser(
       if (!chosen) {
         throw new PublicationRepoError("not_found", "That restaurant does not exist.");
       }
-      target = { id: chosen.id, name: chosen.name };
+      target = { id: chosen.id, name: chosen.name, slug: chosen.slug };
     } else if (owned.length === 1 && owned[0]) {
-      target = { id: owned[0].id, name: owned[0].name };
+      target = { id: owned[0].id, name: owned[0].name, slug: owned[0].slug };
     } else if (owned.length > 1) {
       throw invalid("Choose which restaurant this menu belongs to.");
     } else {
@@ -141,9 +192,13 @@ export async function publishMenuWithSetupForUser(
         throw invalid("Keep the restaurant name to 120 characters or fewer.");
       }
       const created = await createRestaurant(db, userId, name);
-      target = { id: created.id, name: created.name };
+      target = { id: created.id, name: created.name, slug: created.slug };
       createdRestaurant = true;
     }
+
+    // Claim the chosen address before the menu is attached, so a taken
+    // address fails without leaving a menu in the account.
+    await applyChosenAddress();
 
     try {
       await createMenuForUser(db, userId, target.id, parsedDoc.data);
@@ -169,9 +224,16 @@ export async function publishMenuWithSetupForUser(
     ...(input.slug ? { slug: input.slug } : {}),
   });
 
+  // Publishing claims a free address from the café name when none is set,
+  // so the result carries what is actually live after this call.
+  const [saved] = await db
+    .select({ slug: restaurant.slug })
+    .from(restaurant)
+    .where(eq(restaurant.id, target.id));
+
   return {
     publication,
-    restaurant: target,
+    restaurant: { id: target.id, name: target.name, slug: saved?.slug ?? target.slug },
     created: { restaurant: createdRestaurant, menu: createdMenu },
   };
 }

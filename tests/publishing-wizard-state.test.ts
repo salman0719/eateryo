@@ -11,6 +11,7 @@ import {
   resolveWizardRestaurant,
   saveWizardLinkSent,
   saveWizardState,
+  wizardCafeAddress,
   wizardLinkStorageKey,
   wizardStorageKey,
   clearWizardLinkSent,
@@ -48,17 +49,52 @@ afterEach(() => {
 const FALLBACK: PublishWizardState = {
   restaurantName: "Fallback Café",
   restaurantId: "",
+  restaurantSlug: "",
+  addressEdited: false,
 };
 
 describe("wizard prefill", () => {
   it("suggests a café name and no link-name choice", () => {
     const state = defaultWizardState({ title: "Sunny Side Café — Lunch Menu" });
     expect(state.restaurantName).toBe("Sunny Side Café");
-    // Onboarding never asks for an address or a style: the server derives
-    // the menu's order address, and publishing has no theme or layout.
+    // Onboarding never asks for a menu link name or a style: the server
+    // derives the menu's order address, and publishing has no theme or layout.
     expect(state).not.toHaveProperty("slug");
     expect(state).not.toHaveProperty("theme");
     expect(state).not.toHaveProperty("layout");
+    // The café address starts empty and follows the café name until edited.
+    expect(state.restaurantSlug).toBe("");
+    expect(state.addressEdited).toBe(false);
+  });
+
+  it("fills the café address from the name until the owner edits it", () => {
+    expect(
+      wizardCafeAddress({
+        restaurantName: "Duck Fat Bistro",
+        restaurantSlug: "",
+        addressEdited: false,
+      })
+    ).toBe("duck-fat-bistro");
+    // Editing the name keeps the address following it…
+    expect(
+      wizardCafeAddress({
+        restaurantName: "Harbour Kitchen",
+        restaurantSlug: "",
+        addressEdited: false,
+      })
+    ).toBe("harbour-kitchen");
+    // …until the owner edits the address, after which the typed value stays.
+    expect(
+      wizardCafeAddress({
+        restaurantName: "Harbour Kitchen",
+        restaurantSlug: "harbour",
+        addressEdited: true,
+      })
+    ).toBe("harbour");
+    // No name suggests nothing instead of inventing an address.
+    expect(
+      wizardCafeAddress({ restaurantName: "  ", restaurantSlug: "", addressEdited: false })
+    ).toBe("");
   });
 
   it("leaves the name empty rather than inventing one", () => {
@@ -75,6 +111,14 @@ describe("wizard prefill", () => {
       source: { originalTitle: "Pizza Tabrabane" },
     });
     expect(state.restaurantName).toBe("Pizza Tabrabane");
+  });
+
+  it("falls back to the menu title when the photo title names no place", () => {
+    const state = defaultWizardState({
+      title: "Lunchbox Café",
+      source: { originalTitle: "Menu" },
+    });
+    expect(state.restaurantName).toBe("Lunchbox Café");
   });
 
   it("walks the demo through the same onboarding as a real photo", () => {
@@ -132,6 +176,8 @@ describe("form persistence", () => {
     const state: PublishWizardState = {
       restaurantName: "Retry Café",
       restaurantId: "r-1",
+      restaurantSlug: "retry-cafe",
+      addressEdited: true,
     };
 
     saveWizardState("menu-1", state);
@@ -159,6 +205,20 @@ describe("form persistence", () => {
     expect(loadWizardState("menu-1", FALLBACK)).toEqual({
       ...FALLBACK,
       restaurantName: "Saved Café",
+    });
+  });
+
+  it("keeps an edited address but ignores a damaged edited flag", () => {
+    const storage = fakeStorage();
+    vi.stubGlobal("window", { localStorage: storage });
+    storage.setItem(
+      wizardStorageKey("menu-1"),
+      JSON.stringify({ restaurantSlug: "duck-fat-kitchen", addressEdited: "yes" })
+    );
+
+    expect(loadWizardState("menu-1", FALLBACK)).toEqual({
+      ...FALLBACK,
+      restaurantSlug: "duck-fat-kitchen",
     });
   });
 

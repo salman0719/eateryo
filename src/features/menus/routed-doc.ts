@@ -57,3 +57,30 @@ export function docForRoutedMenu(
   const menuId = routeMenuId(route);
   return openDoc && menuId !== null && openDoc.id === menuId ? openDoc : null;
 }
+
+/**
+ * Whether a publish URL should wait for the sign-in draft claim instead of
+ * reading the menu from the account now.
+ *
+ * The emailed magic link returns the owner to the publish URL while this
+ * browser still holds the draft. Sign-in claims that draft in the background
+ * and moves it to the account. Reading the account before the claim finishes
+ * finds nothing and flashes the "draft isn't in this browser" card. While the
+ * browser's drafts are still being read, or the draft is here and the claim
+ * may still file it, wait for the claim to settle.
+ */
+export function shouldWaitForDraftClaim(input: {
+  signedIn: boolean;
+  publishRoute: boolean;
+  libraryLoading: boolean;
+  localDraftId: string | null;
+  menuId: string;
+  onServer: boolean;
+  /** The signed-in membership may file browser drafts (or will own a new café). */
+  mayFile: boolean;
+}): boolean {
+  if (!input.signedIn || !input.publishRoute) return false;
+  if (!input.mayFile) return false;
+  if (input.libraryLoading) return true;
+  return input.localDraftId === input.menuId && !input.onServer;
+}

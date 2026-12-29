@@ -32,6 +32,7 @@ const emptySnapshot: LaunchSnapshot = {
   menuCount: 0,
   publishedCount: 0,
   orderCount: 0,
+  hasCafeAddress: false,
   unpricedItems: 0,
   reviewNotes: 0,
   unreadableMenus: 0,
@@ -43,13 +44,17 @@ describe("launch steps", () => {
     expect(steps.map((step) => step.id)).toEqual([
       "extract",
       "review",
-      "cards",
       "publish",
+      "address",
+      "cards",
       "order",
     ]);
     expect(steps.filter((step) => step.done)).toHaveLength(0);
     expect(steps.find((step) => step.id === "cards")?.manual).toBe(true);
-    expect(verifiedProgress(steps)).toEqual({ done: 0, total: 4 });
+    expect(steps.find((step) => step.id === "cards")?.detail).toBe(
+      "Publish the menu and choose the café address first"
+    );
+    expect(verifiedProgress(steps)).toEqual({ done: 0, total: 5 });
   });
 
   it("shows the whole list, all open, before any account is read", () => {
@@ -58,7 +63,37 @@ describe("launch steps", () => {
     const steps = previewLaunchSteps();
     expect(steps.map((step) => step.id)).toEqual(launchSteps(emptySnapshot).map((step) => step.id));
     expect(steps.filter((step) => step.done)).toHaveLength(0);
-    expect(verifiedProgress(steps)).toEqual({ done: 0, total: 4 });
+    expect(verifiedProgress(steps)).toEqual({ done: 0, total: 5 });
+  });
+
+  it("keeps the address step open until the café has an address", () => {
+    const without = launchSteps({
+      ...emptySnapshot,
+      menuCount: 1,
+      publishedCount: 1,
+    });
+    expect(without.find((step) => step.id === "address")).toMatchObject({
+      done: false,
+      detail: "No address chosen yet",
+    });
+    // A published menu with no address is still not ready to print cards.
+    expect(without.find((step) => step.id === "cards")?.detail).toBe(
+      "Needs the café address first"
+    );
+
+    const withAddress = launchSteps({
+      ...emptySnapshot,
+      menuCount: 1,
+      publishedCount: 1,
+      hasCafeAddress: true,
+    });
+    expect(withAddress.find((step) => step.id === "address")).toMatchObject({
+      done: true,
+      detail: "Your café address is live",
+    });
+    expect(withAddress.find((step) => step.id === "cards")?.detail).toContain(
+      "Tick this on the device you printed from"
+    );
   });
 
   it("keeps review open while any item is unpriced or noted", () => {
@@ -166,6 +201,7 @@ describe("launch snapshot", () => {
       menuCount: 1,
       publishedCount: 1,
       orderCount: 1,
+      hasCafeAddress: true,
       unpricedItems: 0,
       reviewNotes: 2,
       unreadableMenus: 0,

@@ -10,6 +10,7 @@ import {
   isSessionReusable,
 } from "@/features/payments/checkout";
 import { cafeBaseUrl } from "@/features/orders/table-links";
+import { cafeRootFromOrigin } from "@/features/tables/subdomain";
 import { getPaymentAccount } from "@/features/payments/accounts";
 import {
   createCheckoutSession,
@@ -239,11 +240,7 @@ export async function POST(request: Request, { params }: RouteParams) {
     // returns to the flow the ticket came from.
     const origin = preferredReturnOrigin(request);
     const urls = buildReturnUrls({
-      baseUrl: cafeBaseUrl(
-        origin,
-        restaurantSlug,
-        process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
-      ),
+      baseUrl: cafeBaseUrl(origin, restaurantSlug, cafeRootFromOrigin(origin, restaurantSlug)),
       mode: row.kind === "pickup" ? "pickup" : "table",
       tableLabel: row.tableLabel,
       trackingToken: parsed.data.trackingToken,

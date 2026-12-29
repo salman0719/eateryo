@@ -56,7 +56,7 @@ type Phase = "upload" | "ready" | "extracting" | "done";
  */
 export type CaptureOptions = {
   confirmDiscard(message?: string): Promise<boolean>;
-  ensureServerTarget(menuTitle: string): Promise<string | null>;
+  ensureServerTarget(doc: Pick<MenuDocument, "title" | "source">): Promise<string | null>;
   adoptServerDraft(server: ServerMenu): Promise<MenuDocument>;
   /** Bring the result screen into view (the screen owns the scrolling). */
   revealResult(): void;
@@ -334,7 +334,7 @@ export function useCapture(options: CaptureOptions) {
       // local fallback — a failure keeps the in-memory result and the next
       // Extract press retries.
       if (signedInRef.current) {
-        const targetId = await options.ensureServerTarget(doc.title);
+        const targetId = await options.ensureServerTarget(doc);
         if (!targetId) {
           throw new SyncError(
             "unavailable",
@@ -417,7 +417,7 @@ export function useCapture(options: CaptureOptions) {
     } catch (error) {
       if (!(error instanceof SyncError) || error.code !== "not_found") throw error;
     }
-    const targetId = await options.ensureServerTarget(next.title);
+    const targetId = await options.ensureServerTarget(next);
     if (!targetId) {
       throw new SyncError(
         "unavailable",

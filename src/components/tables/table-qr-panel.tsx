@@ -15,6 +15,11 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
+import {
+  CafeAddressField,
+  useCafeAddressRoot,
+  type CafeAddressFieldStatus,
+} from "@/components/tables/cafe-address-field";
 import { SyncError } from "@/features/menus/sync";
 import {
   defaultTableLabels,
@@ -26,7 +31,8 @@ import {
   cafeTableUrl,
   sanitizeTableLabels,
 } from "@/features/orders/table-links";
-import { ensureRestaurantLink } from "@/features/tables/client";
+import { suggestCafeAddress } from "@/features/tables/cafe-address";
+import { setRestaurantLink } from "@/features/tables/client";
 import type { RestaurantLinkState } from "@/features/tables/use-restaurant-link";
 
 const COUNT_STORAGE_KEY = "table-qr-count";
@@ -76,6 +82,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
   // Origin is only available in the browser; codes are generated after mount,
   // so the server-rendered shell never depends on it.
   const [origin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin));
+  const addressRoot = useCafeAddressRoot();
   const [count, setCount] = useState(() => {
     const stored = Number(readStored(countKey, "8"));
     return Number.isInteger(stored) && stored >= 1 && stored <= MAX_TABLES ? stored : 8;
@@ -106,6 +113,9 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
   const [draft, setDraft] = useState("");
   const [claiming, setClaiming] = useState(false);
   const [claimError, setClaimError] = useState<string | null>(null);
+  /** The address the owner picks when the café has none yet. */
+  const [claimValue, setClaimValue] = useState("");
+  const [claimStatus, setClaimStatus] = useState<CafeAddressFieldStatus>("checking");
   const labels = custom ?? defaultTableLabels(count, prefix.trim());
   const focusedLabel = labels.includes(focusLabel) ? focusLabel : null;
   const visibleCodes = focusedLabel ? codes.filter((code) => code.label === focusedLabel) : codes;
@@ -119,12 +129,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
     const names = custom ?? defaultTableLabels(count, prefix.trim());
     Promise.all(
       names.map(async (label) => {
-        const url = cafeTableUrl(
-          origin,
-          tableSlug,
-          label,
-          process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
-        );
+        const url = cafeTableUrl(origin, tableSlug, label, addressRoot);
         const dataUrl = await QRCode.toDataURL(url, {
           width: 320,
           margin: 1,
@@ -145,7 +150,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
     return () => {
       cancelled = true;
     };
-  }, [origin, count, prefix, custom, tableSlug]);
+  }, [origin, count, prefix, custom, tableSlug, addressRoot]);
 
   useEffect(() => {
     if (custom) {
@@ -159,15 +164,17 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
     setClaiming(true);
     setClaimError(null);
     try {
-      const claimed = await ensureRestaurantLink(restaurantId, restaurantName);
+      const claimed = await setRestaurantLink(restaurantId, claimValue);
       if (claimed.slug) {
         link.refresh();
       } else {
-        setClaimError("The link could not be claimed. Try again.");
+        setClaimError("The address could not be saved. Try again.");
       }
     } catch (claimFailure: unknown) {
       setClaimError(
-        claimFailure instanceof SyncError ? claimFailure.message : "The link could not be claimed."
+        claimFailure instanceof SyncError
+          ? claimFailure.message
+          : "The address could not be saved. Try again."
       );
     } finally {
       setClaiming(false);
@@ -239,14 +246,26 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
           </p>
           {isOwner ? (
             <>
+              <div className="mx-auto mt-3 max-w-sm text-left">
+                <CafeAddressField
+                  value={claimValue}
+                  onChange={setClaimValue}
+                  onStatus={setClaimStatus}
+                  suggestion={suggestCafeAddress(link.name ?? restaurantName)}
+                  disabled={claiming}
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => void handleClaim()}
-                disabled={claiming}
+                disabled={claiming || claimStatus !== "ok"}
                 className="mt-3 rounded-full bg-accent-700 px-4 py-1.5 text-sm font-semibold text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {claiming ? "Claiming…" : "Claim your restaurant link"}
+                {claiming ? "Saving…" : "Save address & unlock cards"}
               </button>
+              <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-ink-500">
+                You can change it later in Settings → General.
+              </p>
               {claimError && (
                 <p
                   role="alert"
@@ -258,7 +277,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
             </>
           ) : (
             <p className="mx-auto mt-2 max-w-md text-xs leading-5 text-ink-600">
-              The link isn&apos;t claimed yet — ask the restaurant owner to claim it from their
+              The address isn&apos;t chosen yet — ask the café owner to choose it from their
               sign-in, then the cards can be printed.
             </p>
           )}

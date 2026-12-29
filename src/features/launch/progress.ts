@@ -2,7 +2,7 @@
  * Launch checklist progress for the surfaces outside `/launch` — today the
  * sidebar's "Launch checklist" row.
  *
- * The count is derived exactly as the checklist page derives it: the four
+ * The count is derived exactly as the checklist page derives it: the
  * server-verified steps plus the one manual tick for printing table cards,
  * read from this device. Keeping the rule here means the sidebar and the
  * page can never disagree about how far along the owner is.

@@ -467,6 +467,22 @@ export function suggestRestaurantName(titles: string[]): string | null {
   return best.display.slice(0, 120).trim() || null;
 }
 
+/**
+ * Suggest a café name from a draft: the title the photo carried wins over the
+ * normalised menu title ("Main Menu"), which is only the fallback. Returns
+ * null when neither names a place.
+ */
+export function suggestRestaurantNameForDraft(
+  doc: Pick<MenuDocument, "title" | "source">
+): string | null {
+  const photoTitle = doc.source?.originalTitle?.trim();
+  if (photoTitle) {
+    const fromPhoto = suggestRestaurantName([photoTitle]);
+    if (fromPhoto) return fromPhoto;
+  }
+  return suggestRestaurantName([doc.title]);
+}
+
 /** Leftovers that name a role, not a place: never suggest these as a café. */
 const GENERIC_NAME_WORDS = new Set(["main", "the", "our", "this", "food", "drinks"]);
 

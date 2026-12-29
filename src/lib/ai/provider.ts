@@ -4,6 +4,8 @@
  * for the browser.
  */
 
+import { scrubText } from "@/lib/observability/log";
+
 export type ProviderErrorCode =
   /** Invalid key or access denied. */
   | "auth"
@@ -71,6 +73,34 @@ export function addUsage(a: ProviderUsage, b: ProviderUsage): ProviderUsage {
 
 export interface ExtractionProvider {
   generateText(request: ExtractionRequest): Promise<ProviderResult>;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+/**
+ * Short, redacted text from a failed provider response, for the server log
+ * only. Prefers `error.message` (the vendor's own reason, e.g. "model
+ * overloaded") and falls back to the raw body. Credentials are scrubbed and
+ * the text is capped by scrubText; it never goes to the browser.
+ */
+export async function providerErrorDetail(response: Response): Promise<string | null> {
+  try {
+    const raw = (await response.text()).trim();
+    if (!raw) return null;
+    let detail = raw;
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      const message = isRecord(parsed) && isRecord(parsed.error) ? parsed.error.message : undefined;
+      if (typeof message === "string" && message.trim()) detail = message;
+    } catch {
+      // Not JSON: keep the raw text, scrubbed below.
+    }
+    return scrubText(detail);
+  } catch {
+    return null;
+  }
 }
 
 /** The image-extraction vendors this app can talk to. */

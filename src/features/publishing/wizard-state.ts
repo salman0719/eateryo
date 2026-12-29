@@ -3,20 +3,22 @@
  *
  * The draft itself already survives a round trip through the magic-link email
  * because it lives in IndexedDB. This module covers the rest of the form:
- * restaurant name and chosen restaurant are kept in localStorage so signing
- * in never makes the owner fill the form again.
+ * restaurant name, chosen restaurant and the café address are kept in
+ * localStorage so signing in never makes the owner fill the form again.
  *
  * The helpers are pure except for the three storage functions, which fail
  * silently when storage is unavailable (private mode, quota, SSR).
  *
- * There is no link-name field: onboarding never asks the owner to name a
- * menu or pick its address. A first menu is "Main Menu" (or the service the
- * photo clearly names, e.g. "Lunch"); its address segment is derived from
- * that title because a menu's own order page uses it.
+ * There is no menu-name field: onboarding never asks the owner to name a
+ * menu. A first menu is "Main Menu" (or the service the photo clearly names,
+ * e.g. "Lunch"); its address segment is derived from that title. The café
+ * address, by contrast, is chosen on the form: it fills in from the café name
+ * until the owner edits it.
  */
 
-import { suggestRestaurantName } from "@/features/menu/menu-utils";
+import { suggestRestaurantNameForDraft } from "@/features/menu/menu-utils";
 import type { MenuDocument } from "@/features/menu/schema";
+import { suggestCafeAddress } from "@/features/tables/cafe-address";
 import type { RestaurantOption } from "@/features/tenancy/client";
 
 export interface PublishWizardState {
@@ -24,6 +26,10 @@ export interface PublishWizardState {
   restaurantName: string;
   /** The owner's choice when they have more than one restaurant. */
   restaurantId: string;
+  /** The café address typed on the form; used once `addressEdited` is true. */
+  restaurantSlug: string;
+  /** True once the owner edits the address; until then it follows the name. */
+  addressEdited: boolean;
 }
 
 const STORAGE_PREFIX = "eateryo:publish-wizard:";
@@ -46,9 +52,23 @@ export function defaultWizardState(
   doc: Pick<MenuDocument, "title" | "source">
 ): PublishWizardState {
   return {
-    restaurantName: suggestRestaurantName([doc.source?.originalTitle ?? doc.title]) ?? "",
+    restaurantName: suggestRestaurantNameForDraft(doc) ?? "",
     restaurantId: "",
+    restaurantSlug: "",
+    addressEdited: false,
   };
+}
+
+/**
+ * The café address the publish form should show. It fills in from the café
+ * name until the owner edits the address; after that the typed value stays
+ * until they accept the suggestion again.
+ */
+export function wizardCafeAddress(
+  state: Pick<PublishWizardState, "restaurantName" | "restaurantSlug" | "addressEdited">
+): string {
+  if (state.addressEdited) return state.restaurantSlug;
+  return suggestCafeAddress(state.restaurantName.trim());
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -66,6 +86,10 @@ export function parseWizardState(value: unknown, fallback: PublishWizardState): 
       typeof value.restaurantName === "string" ? value.restaurantName : fallback.restaurantName,
     restaurantId:
       typeof value.restaurantId === "string" ? value.restaurantId : fallback.restaurantId,
+    restaurantSlug:
+      typeof value.restaurantSlug === "string" ? value.restaurantSlug : fallback.restaurantSlug,
+    addressEdited:
+      typeof value.addressEdited === "boolean" ? value.addressEdited : fallback.addressEdited,
   };
 }
 

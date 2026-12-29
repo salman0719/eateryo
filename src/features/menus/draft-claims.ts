@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { suggestRestaurantName } from "@/features/menu/menu-utils";
+import { suggestRestaurantNameForDraft } from "@/features/menu/menu-utils";
 import { DEMO_PROVIDER } from "@/features/menu/sample-menu";
 import { clearLocalDraft, getLocalDraft, getLocalDraftById } from "@/features/menu/local-draft";
 import { menuContentHash } from "@/features/menus/sync";
@@ -118,8 +118,11 @@ export function useDraftClaims({
   // alone is what makes a second sign-in unable to mint same-second
   // duplicates. Server rows are never claimed — the library already lists
   // them, and the claim only files what the account does not hold.
-  const autoClaimPool: Array<{ id: string; title: string }> =
-    localDraftDoc && !serverIds.has(localDraftDoc.id) ? [localDraftDoc] : [];
+  const autoClaimPool: Array<{
+    id: string;
+    title: string;
+    source?: { originalTitle?: string };
+  }> = localDraftDoc && !serverIds.has(localDraftDoc.id) ? [localDraftDoc] : [];
   /**
    * The draft the magic link is returning to, when this browser has one.
    *
@@ -287,11 +290,13 @@ export function useDraftClaims({
    * rather than a placeholder the owner cannot recognise. Reusing is what
    * stops a retried claim from minting a second café next to the first.
    */
-  async function handleAutoClaim(titles: string[]) {
+  async function handleAutoClaim(
+    drafts: Array<{ title: string; source?: { originalTitle?: string } }>
+  ) {
     if (!accountKey) return;
     setClaimError(null);
     try {
-      const target = resolveAutoClaimTarget(ownedRestaurantsForAccount, titles);
+      const target = resolveAutoClaimTarget(ownedRestaurantsForAccount, drafts);
       if (target.kind === "reuse") {
         await runLocalDraftClaim(target.restaurantId);
         return;
@@ -333,7 +338,7 @@ export function useDraftClaims({
         // account's first café is created once, by whichever path asks first.
         const created = await ensureFirstRestaurant(
           accountKey,
-          suggestRestaurantName([draft.title]) ?? "My restaurant"
+          suggestRestaurantNameForDraft(draft) ?? "My restaurant"
         );
         workspace.addRestaurant(created);
         targetId = created.id;
@@ -524,10 +529,9 @@ export function useDraftClaims({
     // save while signed in) must still be claimed instead of inheriting a
     // decision made when the browser held nothing.
     claimEvaluatedRef.current = accountKey;
-    const titles = autoClaimDrafts.map((menu) => menu.title);
     // Deferred: the effect must not set state synchronously while rendering
     // the frame that made the decision.
-    void Promise.resolve().then(() => handleAutoClaim(titles));
+    void Promise.resolve().then(() => handleAutoClaim(autoClaimDrafts));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the import runs once per account and decision, not per render
   }, [signedIn, accountKey, claimGate.pending, claimGate.incomplete, localDraftsDecision, screen]);
 
