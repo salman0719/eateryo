@@ -183,6 +183,9 @@ export function AppShell() {
   const restaurantsLoading = signedIn && workspace.pending;
   /** The café the shell acts in, from the provider above the shell. */
   const activeRestaurantId = activeWorkspace?.restaurantId ?? null;
+  /** The acting café's own record (name, brand, address), when owned. */
+  const activeRestaurant =
+    ownedRestaurantsForAccount.find((restaurant) => restaurant.id === activeRestaurantId) ?? null;
   // The one open document — its autosave, flush, conflict, photo, filing and
   // the files it imports — is its own unit, so nothing here writes a menu
   // behind the editor's back. The capture flow files through it.
@@ -1432,26 +1435,10 @@ export function AppShell() {
                   onServer={activeMenuOnServer}
                   accountCheckFailed={activeMenuAccountCheckFailed}
                   onRetryAccountCheck={retryAccountCheck}
-                  restaurantName={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.name ?? null
-                  }
-                  restaurantLogo={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.logo ?? null
-                  }
-                  restaurantCover={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.cover ?? null
-                  }
-                  restaurantTheme={
-                    ownedRestaurantsForAccount.find(
-                      (restaurant) => restaurant.id === activeRestaurantId
-                    )?.dinerTheme ?? null
-                  }
+                  restaurantName={activeRestaurant?.name ?? null}
+                  restaurantLogo={activeRestaurant?.logo ?? null}
+                  restaurantCover={activeRestaurant?.cover ?? null}
+                  restaurantTheme={activeRestaurant?.dinerTheme ?? null}
                   restaurantId={activeRestaurantId}
                   onBrandChanged={(updated) => workspace.addRestaurant(updated)}
                   onStartPublish={() =>
@@ -1473,6 +1460,8 @@ export function AppShell() {
                     onRetryAccountCheck: retryAccountCheck,
                     liveDoc: liveDocMenuId === routedDoc.id ? liveDoc : null,
                     liveDocState: liveDocMenuId === routedDoc.id ? liveDocState : "idle",
+                    cafeSlug: activeRestaurant?.slug ?? null,
+                    onOpenSettings: () => navigate({ screen: "settings", tab: "general" }),
                     onPublish: () => void handlePublish(),
                     onUnpublish: () => void handleUnpublish(),
                   }}

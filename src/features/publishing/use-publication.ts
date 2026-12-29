@@ -200,6 +200,9 @@ export function usePublication(options: PublicationOptions) {
       setPublicationLoaded(true);
       // Nothing is unpublished any more, so there is nothing left to compare.
       void refreshLiveDoc(doc.id, status);
+      // Publishing assigns a free café address when the café has none yet:
+      // re-read the café list so the panel shows the address that is now live.
+      refreshRestaurants();
     } catch (error) {
       setPublishError(publishErrorMessage(error));
     } finally {

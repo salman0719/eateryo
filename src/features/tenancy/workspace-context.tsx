@@ -153,6 +153,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [read, setRead] = useState<RestaurantRead>({ for: null, list: null, failed: false });
   const [readAttempt, setReadAttempt] = useState(0);
   /**
+   * Bumped only by `refresh()`: a forced re-read, even when the last read for
+   * this account succeeded. A plain re-run of the effect (the prefetch
+   * nudging `readAttempt`) must still skip a good answer.
+   */
+  const [refreshNonce, setRefreshNonce] = useState(0);
+  const handledRefresh = useRef(0);
+  /**
    * The reads are serial by default — the session says which account to ask
    * for — and that serial pair is what made the shell's capabilities arrive a
    * round trip late, with the sidebar's rows held in place while they did.
@@ -198,11 +205,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!signedIn || !accountKey) return;
-    if (read.for === accountKey && !read.failed) return;
+    const forced = refreshNonce !== handledRefresh.current;
+    if (!forced && read.for === accountKey && !read.failed) return;
     // An early read is already on the wire and will file itself under the
     // account the server names; asking again would be the round trip this
     // exists to avoid.
     if (readInFlight.current === "prefetch") return;
+    handledRefresh.current = refreshNonce;
     readInFlight.current = accountKey;
     let cancelled = false;
     void (async () => {
@@ -220,7 +229,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [accountKey, read, readAttempt, signedIn]);
+  }, [accountKey, read, readAttempt, refreshNonce, signedIn]);
 
   // A settled signed-out session ends the list's life: whoever signs in next
   // must ask again rather than see what the previous session could see. The
@@ -293,7 +302,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [accountKey]
   );
 
-  const refresh = useCallback(() => setReadAttempt((attempt) => attempt + 1), []);
+  const refresh = useCallback(() => setRefreshNonce((nonce) => nonce + 1), []);
 
   /**
    * One café, exactly as the server just confirmed it: a create appends, a

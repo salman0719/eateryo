@@ -950,6 +950,7 @@ export function MenuEditor({
                 controls={publishing}
                 draftDoc={doc}
                 onStartWizard={onStartPublish}
+                restaurantName={restaurantName}
               />
             </div>
           )}
