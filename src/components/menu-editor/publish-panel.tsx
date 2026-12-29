@@ -252,6 +252,12 @@ export function PublishPanel({
   } = controls;
   const addressRoot = cafeAddressRoot();
   const addressSuggestion = restaurantName ? suggestCafeAddress(restaurantName) : "";
+  /**
+   * A café with no address yet must confirm one before its first publish,
+   * the same way the publish form does — never a silent derived address.
+   * Without a wizard to open, the server keeps its derive-from-name rule.
+   */
+  const needsAddressStep = loaded && !cafeSlug && status?.isLive !== true && Boolean(onStartWizard);
   const needsPublish = needsPublishOf(status);
   const summary = useMemo(
     () => (liveDoc ? summarizeMenuChanges(liveDoc, draftDoc) : null),
@@ -438,13 +444,32 @@ export function PublishPanel({
         </div>
       )}
 
-      {loaded && !cafeSlug && addressSuggestion && (
+      {loaded && !cafeSlug && (needsAddressStep || addressSuggestion) && (
         <p className="mt-2 text-xs leading-5 text-ink-600">
-          Your café address is picked from the café name when you publish, like{" "}
-          <span className="font-medium text-ink-800">
-            {addressSuggestion}.{addressRoot}
-          </span>
-          . You can change it in Settings later.
+          {needsAddressStep ? (
+            <>
+              Publishing asks you to confirm your café address first — it goes on your table cards
+              and share links.
+              {addressSuggestion ? (
+                <>
+                  {" "}
+                  We suggest{" "}
+                  <span className="font-medium text-ink-800">
+                    {addressSuggestion}.{addressRoot}
+                  </span>
+                  , and you can edit it.
+                </>
+              ) : null}
+            </>
+          ) : (
+            <>
+              Your café address is picked from the café name when you publish, like{" "}
+              <span className="font-medium text-ink-800">
+                {addressSuggestion}.{addressRoot}
+              </span>
+              . You can change it in Settings later.
+            </>
+          )}
         </p>
       )}
 
@@ -479,7 +504,7 @@ export function PublishPanel({
           )}
           <button
             type="button"
-            onClick={onPublish}
+            onClick={() => (needsAddressStep && onStartWizard ? onStartWizard() : onPublish())}
             disabled={busy}
             className="ml-auto shrink-0 rounded-full bg-accent-700 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap text-on-accent transition-colors hover:bg-accent-800 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-700 sm:px-3"
           >
