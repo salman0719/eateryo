@@ -1490,7 +1490,12 @@ export function AppShell() {
                     onPublish: () => void handlePublish(),
                     onUnpublish: () => void handleUnpublish(),
                   }}
-                  onPreviewOpen={() => void refreshPublication(routedDoc.id)}
+                  onPreviewOpen={() => {
+                    void refreshPublication(routedDoc.id);
+                    // Re-read the café list too: an address set elsewhere (or
+                    // just claimed) must show here before the first publish.
+                    workspace.refresh();
+                  }}
                 />
               )}
             </>

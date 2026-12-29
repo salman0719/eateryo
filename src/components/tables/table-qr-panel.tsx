@@ -34,6 +34,7 @@ import {
 import { suggestCafeAddress } from "@/features/tables/cafe-address";
 import { setRestaurantLink } from "@/features/tables/client";
 import type { RestaurantLinkState } from "@/features/tables/use-restaurant-link";
+import { useWorkspace } from "@/features/tenancy/workspace-context";
 
 const COUNT_STORAGE_KEY = "table-qr-count";
 const PREFIX_STORAGE_KEY = "table-qr-prefix";
@@ -73,6 +74,7 @@ function writeStored(key: string, value: string) {
 }
 
 export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: TableQrPanelProps) {
+  const workspace = useWorkspace();
   /** Table names are a venue preference, so storage is scoped per restaurant. */
   const countKey = `${COUNT_STORAGE_KEY}:${restaurantId}`;
   const prefixKey = `${PREFIX_STORAGE_KEY}:${restaurantId}`;
@@ -167,6 +169,9 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
       const claimed = await setRestaurantLink(restaurantId, claimValue);
       if (claimed.slug) {
         link.refresh();
+        // The café list carries the address too; refresh it so the publish
+        // panel and wizard do not keep seeing a café without one.
+        workspace.refresh();
       } else {
         setClaimError("The address could not be saved. Try again.");
       }
