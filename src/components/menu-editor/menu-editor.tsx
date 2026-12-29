@@ -842,7 +842,7 @@ export function MenuEditor({
           />
         )}
         <StripTab
-          label="Preview order page"
+          label="Preview & Publish"
           selected={mode === "preview"}
           onSelect={() => changeMode("preview")}
         />

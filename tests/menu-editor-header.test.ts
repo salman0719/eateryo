@@ -124,7 +124,7 @@ describe("MenuEditor tab strip", () => {
       "Settings &amp; hours",
       "Categories",
       "↕ Reorder",
-      "Preview order page",
+      "Preview &amp; Publish",
       "Add-on sets",
     ]) {
       expect(html).toContain(label);
@@ -167,7 +167,7 @@ describe("MenuEditor tab strip", () => {
   it("marks the mode tab selected outside edit mode", () => {
     for (const [mode, label] of [
       ["reorder", "↕ Reorder"],
-      ["preview", "Preview order page"],
+      ["preview", "Preview &amp; Publish"],
     ] as const) {
       const html = render(mode);
       expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
