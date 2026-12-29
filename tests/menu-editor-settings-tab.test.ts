@@ -53,7 +53,8 @@ describe("menu-editor settings tab recomposition", () => {
     expect(html).toContain("Settings &amp; hours");
     expect(html).toContain("Menu title");
     expect(html).toContain("Currency");
-    expect(html).toContain("Add pages");
+    // Add pages is disabled until its review/merge flow is reworked.
+    expect(html).not.toContain("Add pages");
     expect(html).toContain("Export JSON");
     expect(html).toContain("Export CSV");
     expect(html).toContain("Import JSON");
