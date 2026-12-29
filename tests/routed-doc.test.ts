@@ -6,6 +6,7 @@ import {
   forgetPendingNewMenu,
   isPendingNewMenu,
   rememberPendingNewMenu,
+  shouldWaitForDraftClaim,
 } from "@/features/menus/routed-doc";
 
 /**
@@ -71,5 +72,41 @@ describe("docForRoutedMenu", () => {
     expect(docForRoutedMenu(first, { screen: "library" })).toBeNull();
     expect(docForRoutedMenu(first, { screen: "capture" })).toBeNull();
     expect(docForRoutedMenu(null, { screen: "editor", menuId: first.id, mode: "edit" })).toBeNull();
+  });
+});
+
+describe("shouldWaitForDraftClaim", () => {
+  const base = {
+    signedIn: true,
+    publishRoute: true,
+    libraryLoading: false,
+    localDraftId: "menu-1",
+    menuId: "menu-1",
+    onServer: false,
+    mayFile: true,
+  };
+
+  it("waits while the browser draft is still here and not on the account yet", () => {
+    expect(shouldWaitForDraftClaim(base)).toBe(true);
+  });
+
+  it("waits while the browser's drafts are still being read", () => {
+    expect(shouldWaitForDraftClaim({ ...base, libraryLoading: true, localDraftId: null })).toBe(
+      true
+    );
+  });
+
+  it("does not wait once the claim filed the draft on the account", () => {
+    expect(shouldWaitForDraftClaim({ ...base, onServer: true })).toBe(false);
+  });
+
+  it("does not wait for a different menu or a non-publish route", () => {
+    expect(shouldWaitForDraftClaim({ ...base, localDraftId: "menu-2" })).toBe(false);
+    expect(shouldWaitForDraftClaim({ ...base, publishRoute: false })).toBe(false);
+    expect(shouldWaitForDraftClaim({ ...base, signedIn: false })).toBe(false);
+  });
+
+  it("does not wait when this membership cannot file drafts", () => {
+    expect(shouldWaitForDraftClaim({ ...base, mayFile: false })).toBe(false);
   });
 });

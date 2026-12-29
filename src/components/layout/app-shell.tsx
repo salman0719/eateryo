@@ -79,6 +79,7 @@ import {
   docForRoutedMenu,
   forgetPendingNewMenu,
   isPendingNewMenu,
+  shouldWaitForDraftClaim,
 } from "@/features/menus/routed-doc";
 
 /**
@@ -112,6 +113,7 @@ export function AppShell() {
   // so every screen reads the same list and the same membership markers.
   const {
     menus,
+    localDraftDoc,
     libraryLoading,
     libraryError,
     storageDown,
@@ -972,6 +974,24 @@ export function AppShell() {
     openedRouteMenuRef.current = menuId;
     let cancelled = false;
 
+    // A signed-in magic-link return still holds the journey draft here: the
+    // sign-in claim is moving it to the account. Wait for that claim to
+    // settle so the account read cannot 404 and flash the wrong-browser card.
+    if (
+      shouldWaitForDraftClaim({
+        signedIn,
+        publishRoute: route.screen === "editor" && route.mode === "publish",
+        libraryLoading,
+        localDraftId: localDraftDoc?.id ?? null,
+        menuId,
+        onServer: serverIds.has(menuId),
+        mayFile: canFileBrowserDrafts || (restaurantList?.length ?? 0) === 0,
+      })
+    ) {
+      openedRouteMenuRef.current = null;
+      return;
+    }
+
     void (async () => {
       try {
         // An unanswered session decides nothing — the effect re-runs when
@@ -1038,6 +1058,11 @@ export function AppShell() {
     navigationReady,
     navigate,
     markMissingPublish,
+    libraryLoading,
+    localDraftDoc,
+    serverIds,
+    canFileBrowserDrafts,
+    restaurantList,
     // The open document's id and the library's own answers: stable reads, so
     // listing them never re-runs this effect on a render of its own.
     getOpenDocId,
