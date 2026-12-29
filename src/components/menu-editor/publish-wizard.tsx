@@ -7,7 +7,7 @@ import { DinerThemeProvider } from "@/components/order/diner-theme";
 import { OrderPagePreview } from "@/components/order/order-page-preview";
 import {
   CafeAddressField,
-  cafeAddressRoot,
+  useCafeAddressRoot,
   type CafeAddressFieldStatus,
 } from "@/components/tables/cafe-address-field";
 import { ShareLinks } from "@/components/tables/share-links";
@@ -196,6 +196,7 @@ export function PublishWizard({
   showJourney = true,
   backLabel = "← Back to editing",
 }: PublishWizardProps) {
+  const addressRoot = useCafeAddressRoot();
   const fallback = useMemo(() => defaultWizardState(doc), [doc]);
   const [form, setForm] = useState<PublishWizardState>(() => loadWizardState(doc.id, fallback));
   /** Opened from the review screen, so the three-stop journey continues here. */
@@ -408,7 +409,7 @@ export function PublishWizard({
                       Your café address
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-ink-900">
-                      {liveSlug}.{cafeAddressRoot()}
+                      {liveSlug}.{addressRoot}
                     </p>
                   </div>
                   <span className="rounded-full border border-success-300 bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-800">
@@ -676,7 +677,7 @@ export function PublishWizard({
                         Café address
                       </p>
                       <p className="mt-0.5 text-sm font-semibold text-ink-900">
-                        {liveAddress}.{cafeAddressRoot()}
+                        {liveAddress}.{addressRoot}
                       </p>
                     </div>
                     <span className="rounded-full border border-success-300 bg-success-50 px-2 py-0.5 text-[11px] font-semibold text-success-800">
@@ -722,8 +723,8 @@ export function PublishWizard({
                   <p className="mt-1 text-xs leading-5 text-ink-500">
                     The café address fills in from the café name. Edit it if you like: “Duck Fat
                     Bistro” becomes{" "}
-                    <span className="font-medium">duck-fat-bistro.{cafeAddressRoot()}</span>.
-                    Publish stays off until the address is free.
+                    <span className="font-medium">duck-fat-bistro.{addressRoot}</span>. Publish
+                    stays off until the address is free.
                   </p>
                 </div>
               )}

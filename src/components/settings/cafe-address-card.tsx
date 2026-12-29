@@ -15,7 +15,7 @@ import { useState } from "react";
 
 import {
   CafeAddressField,
-  cafeAddressRoot,
+  useCafeAddressRoot,
   type CafeAddressFieldStatus,
 } from "@/components/tables/cafe-address-field";
 import { ShareLinks } from "@/components/tables/share-links";
@@ -53,7 +53,7 @@ export function CafeAddressCard({
   const [notice, setNotice] = useState<string | null>(null);
 
   const slug = link.status === "live" ? link.slug : null;
-  const root = cafeAddressRoot();
+  const root = useCafeAddressRoot();
   const suggestion = suggestCafeAddress(restaurantName);
 
   function startEditing(currentSlug: string) {

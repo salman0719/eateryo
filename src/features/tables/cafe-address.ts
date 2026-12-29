@@ -40,6 +40,33 @@ export function isReservedCafeAddress(value: string): boolean {
   return RESERVED_CAFE_ADDRESSES.has(value.trim().toLowerCase());
 }
 
+/**
+ * The café subdomain root this deployment falls back to when the browser host
+ * cannot say it (server render, IP host): `NEXT_PUBLIC_EATERYO_ROOT_DOMAIN` or
+ * `eateryo.com`.
+ */
+export function configuredCafeRoot(): string {
+  const configured = process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com";
+  return configured.trim().toLowerCase().replace(/^\.+/, "").replace(/\/+$/, "") || "eateryo.com";
+}
+
+/**
+ * The root café addresses sit under for the host the app is served from:
+ * `eateryo.com` in production, `preview.eateryo.com` on a preview host,
+ * `localhost` on local dev. `www.` is dropped; an IP host has no subdomains
+ * and returns null, so callers keep the configured default.
+ */
+export function cafeRootFromHost(host: string | null | undefined): string | null {
+  if (!host) return null;
+  const first = host.split(",")[0]?.trim().toLowerCase() ?? "";
+  if (!first || first.startsWith("[")) return null;
+  const bare = first.split(":")[0] ?? "";
+  if (!bare) return null;
+  if (bare === "localhost" || bare.endsWith(".localhost")) return "localhost";
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) return null;
+  return bare.replace(/^www\./, "") || null;
+}
+
 /** Server-side rule for a café address (format, length, reserved names). */
 export const cafeAddressSchema = z
   .string()

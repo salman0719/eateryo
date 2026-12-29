@@ -15,11 +15,13 @@
  * form can make the address follow the café name until the owner edits it.
  */
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { SyncError } from "@/features/menus/sync";
 import {
+  cafeRootFromHost,
   checkCafeAddress,
+  configuredCafeRoot,
   normalizeCafeAddressInput,
   type CafeAddressStatus,
 } from "@/features/tables/cafe-address";
@@ -28,10 +30,29 @@ import { fetchCafeAddressAvailable } from "@/features/tables/client";
 /** `"checking"` means the local rules passed and the server answer is pending. */
 export type CafeAddressFieldStatus = CafeAddressStatus | "checking";
 
-/** The root domain café links use, matching the share links and QR cards. */
-export function cafeAddressRoot(): string {
-  const configured = process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com";
-  return configured.trim().toLowerCase().replace(/^\.+/, "").replace(/\/+$/, "") || "eateryo.com";
+const subscribeNoop = () => () => {};
+
+/**
+ * The host the app is served from, null during the server render. The server
+ * snapshot keeps the first paint and hydration on the configured root; after
+ * that the client snapshot follows the real host.
+ */
+function useBrowserHostname(): string | null {
+  return useSyncExternalStore(
+    subscribeNoop,
+    () => (typeof window === "undefined" ? null : window.location.hostname),
+    () => null
+  );
+}
+
+/**
+ * The root shown after a café address, matching the links and QR cards:
+ * `eateryo.com` in production, `preview.eateryo.com` on a preview host,
+ * `localhost` on local dev, and the configured default when the host cannot
+ * say (`www.` is dropped; an IP host has no subdomains).
+ */
+export function useCafeAddressRoot(): string {
+  return cafeRootFromHost(useBrowserHostname()) ?? configuredCafeRoot();
 }
 
 const CHECK_DEBOUNCE_MS = 320;
@@ -139,6 +160,7 @@ export function CafeAddressField({
     };
   }, [value, local.status]);
 
+  const root = useCafeAddressRoot();
   const error = ERROR_STATUSES.has(status);
   const showSuggestion = !disabled && suggestion !== "" && value !== suggestion;
   const showKeep = !disabled && !!current && value !== current;
@@ -172,7 +194,7 @@ export function CafeAddressField({
           aria-describedby={hintId}
           className="min-w-0 flex-1 rounded-lg bg-transparent px-3 py-2 text-sm text-ink-900 placeholder:text-ink-500 focus:outline-none disabled:opacity-60"
         />
-        <span className="shrink-0 pr-3 text-xs text-ink-500">.{cafeAddressRoot()}</span>
+        <span className="shrink-0 pr-3 text-xs text-ink-500">.{root}</span>
       </div>
       <p
         id={hintId}

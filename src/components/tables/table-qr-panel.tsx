@@ -17,6 +17,7 @@ import QRCode from "qrcode";
 
 import {
   CafeAddressField,
+  useCafeAddressRoot,
   type CafeAddressFieldStatus,
 } from "@/components/tables/cafe-address-field";
 import { SyncError } from "@/features/menus/sync";
@@ -81,6 +82,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
   // Origin is only available in the browser; codes are generated after mount,
   // so the server-rendered shell never depends on it.
   const [origin] = useState(() => (typeof window === "undefined" ? "" : window.location.origin));
+  const addressRoot = useCafeAddressRoot();
   const [count, setCount] = useState(() => {
     const stored = Number(readStored(countKey, "8"));
     return Number.isInteger(stored) && stored >= 1 && stored <= MAX_TABLES ? stored : 8;
@@ -127,12 +129,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
     const names = custom ?? defaultTableLabels(count, prefix.trim());
     Promise.all(
       names.map(async (label) => {
-        const url = cafeTableUrl(
-          origin,
-          tableSlug,
-          label,
-          process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
-        );
+        const url = cafeTableUrl(origin, tableSlug, label, addressRoot);
         const dataUrl = await QRCode.toDataURL(url, {
           width: 320,
           margin: 1,
@@ -153,7 +150,7 @@ export function TableQrPanel({ restaurantId, restaurantName, isOwner, link }: Ta
     return () => {
       cancelled = true;
     };
-  }, [origin, count, prefix, custom, tableSlug]);
+  }, [origin, count, prefix, custom, tableSlug, addressRoot]);
 
   useEffect(() => {
     if (custom) {

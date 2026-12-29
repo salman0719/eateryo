@@ -1,6 +1,6 @@
 import { isSlug } from "@/features/publishing/slug";
 
-import { isReservedCafeAddress } from "./cafe-address";
+import { configuredCafeRoot, isReservedCafeAddress } from "./cafe-address";
 
 /**
  * Subdomain → restaurant resolution (slice 5).
@@ -27,6 +27,53 @@ const LOCAL_ROOT_DOMAIN = "localhost";
  * is null, so the diner entry 404s instead of guessing a café (no tenant
  * probe).
  */
+/**
+ * Café slug for a request host on any deployment: the configured root
+ * (`<slug>.<configured>`) first, then a preview-style root that sits under it
+ * with a reserved label (`<slug>.preview.<configured>`, `staging`, `dev`, …).
+ * That lets a preview deployment served on `preview.eateryo.com` route
+ * `<slug>.preview.eateryo.com` without its own env value. Anything else stays
+ * null, so an apex or an unrelated host never becomes a café.
+ */
+export function restaurantSlugFromHostWithRoots(
+  host: string | null | undefined,
+  configuredRoot: string
+): string | null {
+  const direct = restaurantSlugFromHost(host, configuredRoot);
+  if (direct) return direct;
+  const first = host?.split(",")[0]?.trim().toLowerCase() ?? "";
+  if (!first || first.startsWith("[")) return null;
+  const bare = first.split(":")[0] ?? "";
+  const root = configuredRoot.trim().toLowerCase().replace(/^\.+/, "").replace(/\/+$/, "");
+  if (!bare || !root || !bare.endsWith(`.${root}`)) return null;
+  const head = bare.slice(0, -(root.length + 1));
+  const dot = head.lastIndexOf(".");
+  if (dot <= 0) return null;
+  const label = head.slice(dot + 1);
+  if (!isReservedCafeAddress(label)) return null;
+  return restaurantSlugFromHost(bare, `${label}.${root}`);
+}
+
+/**
+ * The café root to build links under for a page served from `origin`: the
+ * host's part after the café's own `<slug>.` when present
+ * (`sunny.preview.eateryo.com` → `preview.eateryo.com`), else the configured
+ * root. `cafeBaseUrl` still handles localhost and IP origins itself.
+ */
+export function cafeRootFromOrigin(origin: string, slug: string): string {
+  try {
+    const hostname = new URL(origin).hostname.toLowerCase();
+    const prefix = `${slug.toLowerCase()}.`;
+    if (hostname.startsWith(prefix)) {
+      const root = hostname.slice(prefix.length);
+      if (root) return root;
+    }
+  } catch {
+    // Not a URL: fall back to the configured root.
+  }
+  return configuredCafeRoot();
+}
+
 export function restaurantSlugFromHost(
   host: string | null | undefined,
   rootDomain: string

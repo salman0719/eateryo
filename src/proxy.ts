@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { restaurantSlugFromHost } from "@/features/tables/subdomain";
+import { configuredCafeRoot } from "@/features/tables/cafe-address";
+import { restaurantSlugFromHostWithRoots } from "@/features/tables/subdomain";
 
 import {
   FEATURE_PREVIEW_COOKIE,
@@ -60,10 +61,7 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   if (request.method === "GET" || request.method === "HEAD") {
     // The helper strips `x-forwarded-host` chains, ports, and case itself.
     const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host");
-    const slug = restaurantSlugFromHost(
-      host,
-      process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
-    );
+    const slug = restaurantSlugFromHostWithRoots(host, configuredCafeRoot());
     if (slug && request.nextUrl.pathname === "/") {
       rewriteTo = request.nextUrl.clone();
       rewriteTo.pathname = `/s/${slug}`;

@@ -30,6 +30,22 @@ describe("proxy subdomain diner rewrite", () => {
     );
   });
 
+  it("rewrites a preview café subdomain root onto /s/<slug>", async () => {
+    const response = await proxy(
+      subdomainRequest("/?mode=table&table=3", "sunny-side.preview.eateryo.com")
+    );
+    expect(response.headers.get("x-middleware-rewrite")).toBe(
+      "https://sunny-side.preview.eateryo.com/s/sunny-side?mode=table&table=3"
+    );
+  });
+
+  it("leaves a preview apex and other nested hosts alone", async () => {
+    for (const host of ["preview.eateryo.com", "a.b.eateryo.com", "eateryo.vercel.app"]) {
+      const response = await proxy(subdomainRequest("/", host));
+      expect(response.headers.get("x-middleware-rewrite"), host).toBeNull();
+    }
+  });
+
   it("rewrites a local café subdomain root onto /s/<slug> with port and query intact", async () => {
     const response = await proxy(
       localRequest("/?mode=table&table=3", "duck-fat-bistro.localhost:3200")

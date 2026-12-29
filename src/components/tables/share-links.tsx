@@ -12,6 +12,7 @@
 
 import { useState } from "react";
 
+import { useCafeAddressRoot } from "@/components/tables/cafe-address-field";
 import { cafeBaseUrl, dinerUrl } from "@/features/orders/table-links";
 
 export interface ShareRow {
@@ -83,19 +84,14 @@ export function ShareLinks({
 }) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [copyFailed, setCopyFailed] = useState(false);
+  const root = useCafeAddressRoot();
 
   // The QR panel below owns claiming; share rows only appear once the café
   // link is live, so there is never a dead link to copy.
   if (!slug) return null;
   if (typeof window === "undefined") return null;
 
-  const rows = shareRows(
-    cafeBaseUrl(
-      window.location.origin,
-      slug,
-      process.env.NEXT_PUBLIC_EATERYO_ROOT_DOMAIN ?? "eateryo.com"
-    )
-  );
+  const rows = shareRows(cafeBaseUrl(window.location.origin, slug, root));
 
   async function handleCopy(row: ShareRow) {
     const ok = await copyText(row.url);

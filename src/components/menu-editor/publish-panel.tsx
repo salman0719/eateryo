@@ -4,7 +4,7 @@ import { useMemo } from "react";
 
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { StatusChip } from "@/components/ui/status-chip";
-import { cafeAddressRoot } from "@/components/tables/cafe-address-field";
+import { useCafeAddressRoot } from "@/components/tables/cafe-address-field";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { suggestCafeAddress } from "@/features/tables/cafe-address";
@@ -250,7 +250,7 @@ export function PublishPanel({
     onPublish,
     onUnpublish,
   } = controls;
-  const addressRoot = cafeAddressRoot();
+  const addressRoot = useCafeAddressRoot();
   const addressSuggestion = restaurantName ? suggestCafeAddress(restaurantName) : "";
   /**
    * A café with no address yet must confirm one before its first publish,
