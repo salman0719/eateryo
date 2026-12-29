@@ -37,6 +37,7 @@ import {
   type PublishWizardState,
 } from "@/features/publishing/wizard-state";
 import { suggestCafeAddress } from "@/features/tables/cafe-address";
+import { useRestaurantLink } from "@/features/tables/use-restaurant-link";
 import { renameRestaurant, type RestaurantOption } from "@/features/tenancy/client";
 
 import { AvailabilityPanel } from "./availability-panel";
@@ -265,8 +266,19 @@ export function PublishWizard({
       : null;
   /** The single café this account owns, when there is exactly one. */
   const onlyOwned = ownedRestaurants.length === 1 ? (ownedRestaurants[0] ?? null) : null;
+  /**
+   * Read the chosen café's address live as well as from the account list: a
+   * just-claimed address may not have reached the list yet, and showing the
+   * form again would suggest the café's own address as taken.
+   */
+  const chosenLink = useRestaurantLink(choice.kind === "existing" ? choice.id : null);
   /** The live address of the café being published under; null when it has none. */
-  const liveAddress = chosenRestaurant?.slug ?? null;
+  const liveAddress =
+    chosenLink.status === "live"
+      ? chosenLink.slug
+      : chosenLink.status === "unclaimed"
+        ? null
+        : (chosenRestaurant?.slug ?? null);
   /** A new café or one without an address picks one on this form. */
   const needsAddress =
     choice.kind === "create" || (choice.kind === "existing" && liveAddress === null);
