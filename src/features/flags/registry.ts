@@ -17,6 +17,11 @@ export interface FeatureFlagDefinition {
   defaultEnabled: boolean;
   /** Allow `?ff=<key>` preview links when this is true. */
   defaultPreview: boolean;
+  /**
+   * Evaluated on the server only. Never sent by `/api/features` and never
+   * opened by a URL preview, even if an override sets `preview: true`.
+   */
+  serverOnly?: boolean;
 }
 
 export const FEATURE_FLAGS = {
@@ -32,17 +37,46 @@ export const FEATURE_FLAGS = {
     defaultEnabled: false,
     defaultPreview: false,
   },
+  payments: {
+    description:
+      "The café card payments launch gate. Server-only: the payments decision is never sent to the browser or opened by a preview link.",
+    defaultEnabled: false,
+    defaultPreview: false,
+    serverOnly: true,
+  },
 } as const satisfies Record<string, FeatureFlagDefinition>;
 
 export type FeatureFlagKey = keyof typeof FEATURE_FLAGS;
+export type ServerOnlyFeatureFlagKey = {
+  [K in FeatureFlagKey]: (typeof FEATURE_FLAGS)[K] extends { serverOnly: true } ? K : never;
+}[FeatureFlagKey];
+/** Flags the browser may receive from `/api/features` and preview by URL. */
+export type ClientFeatureFlagKey = Exclude<FeatureFlagKey, ServerOnlyFeatureFlagKey>;
 export type FeatureFlags = Record<FeatureFlagKey, boolean>;
+export type ClientFeatureFlags = Record<ClientFeatureFlagKey, boolean>;
 
 export const FEATURE_FLAG_KEYS = Object.keys(FEATURE_FLAGS) as FeatureFlagKey[];
+
+function isServerOnlyFlagKey(key: FeatureFlagKey): boolean {
+  const definition = FEATURE_FLAGS[key];
+  return "serverOnly" in definition && definition.serverOnly === true;
+}
+
+export const CLIENT_FEATURE_FLAG_KEYS = FEATURE_FLAG_KEYS.filter(
+  (key): key is ClientFeatureFlagKey => !isServerOnlyFlagKey(key)
+);
 
 /** Compiled defaults, used before `/api/features` answers and on fetch failure. */
 export const DEFAULT_FEATURE_FLAGS = Object.freeze(
   Object.fromEntries(FEATURE_FLAG_KEYS.map((key) => [key, FEATURE_FLAGS[key].defaultEnabled]))
 ) as Readonly<FeatureFlags>;
+
+/** Browser-visible defaults; server-only flags are deliberately absent. */
+export const DEFAULT_CLIENT_FEATURE_FLAGS = Object.freeze(
+  Object.fromEntries(
+    CLIENT_FEATURE_FLAG_KEYS.map((key) => [key, FEATURE_FLAGS[key].defaultEnabled])
+  )
+) as Readonly<ClientFeatureFlags>;
 
 /** HttpOnly cookie that carries preview keys set by `?ff=`. */
 export const FEATURE_PREVIEW_COOKIE = "eateryo_ff_preview";
@@ -59,13 +93,20 @@ export function isFeatureFlagKey(value: string): value is FeatureFlagKey {
   return (FEATURE_FLAG_KEYS as readonly string[]).includes(value);
 }
 
-/** Parse a comma-separated preview list; unknown keys are dropped. */
-export function parseFeaturePreviewKeys(value: string | null | undefined): FeatureFlagKey[] {
+/** True only for flags that may be previewed by URL and sent to the browser. */
+export function isClientFeatureFlagKey(value: string): value is ClientFeatureFlagKey {
+  return isFeatureFlagKey(value) && !isServerOnlyFlagKey(value);
+}
+
+/** Parse a comma-separated preview list; unknown and server-only keys are dropped. */
+export function parseFeaturePreviewKeys(value: string | null | undefined): ClientFeatureFlagKey[] {
   if (!value) return [];
   const keys = value
     .split(",")
     .map((part) => part.trim())
-    .filter((part): part is FeatureFlagKey => part.length > 0 && isFeatureFlagKey(part));
+    .filter(
+      (part): part is ClientFeatureFlagKey => part.length > 0 && isClientFeatureFlagKey(part)
+    );
   return [...new Set(keys)].slice(0, FEATURE_PREVIEW_MAX_KEYS);
 }
 
@@ -78,7 +119,7 @@ export function parseFeaturePreviewKeys(value: string | null | undefined): Featu
 export function mergeFeaturePreviewKeys(
   existingValue: string | null | undefined,
   requestedValue: string | null | undefined
-): { keys: FeatureFlagKey[]; clear: boolean } {
+): { keys: ClientFeatureFlagKey[]; clear: boolean } {
   const requestedParts = (requestedValue ?? "")
     .split(",")
     .map((part) => part.trim())

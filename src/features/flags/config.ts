@@ -15,7 +15,8 @@
  *   1. `disabled` wins over everything (an emergency stop).
  *   2. `enabled` (or the registry default) releases it to every signed-in user.
  *   3. `userIds` / `emails` release it to named accounts while `enabled` is false.
- *   4. `preview` + a `?ff=<key>` preview releases it to that signed-in browser.
+ *   4. `preview` + a `?ff=<key>` preview releases it to that signed-in browser
+ *      (never for a server-only flag).
  *   5. Otherwise it is off.
  *
  * Proposal review lives inside the Assistant, so a released or previewed
@@ -142,7 +143,8 @@ export function evaluateFeatureFlags(
       flags[key] = true;
       continue;
     }
-    if ((override?.preview ?? definition.defaultPreview) && previewKeys.has(key)) {
+    const serverOnly = "serverOnly" in definition && definition.serverOnly === true;
+    if (!serverOnly && (override?.preview ?? definition.defaultPreview) && previewKeys.has(key)) {
       flags[key] = true;
       continue;
     }
