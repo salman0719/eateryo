@@ -4,6 +4,7 @@ import { z } from "zod";
 import { and, eq, inArray, isNull, or } from "drizzle-orm";
 
 import { getPaymentAccount } from "@/features/payments/accounts";
+import { getCafePaymentGate } from "@/features/payments/availability";
 import { getStripeSecret, retrieveCheckoutSession } from "@/features/payments/provider";
 import { canTransitionPaymentStatus, isPaymentStatus } from "@/features/payments/schema";
 import { fallbackCopy, resolveCheckout } from "@/features/payments/resolver";
@@ -16,7 +17,7 @@ import { getDb } from "@/lib/db";
 import { order as orderTable } from "@/lib/db/schema";
 import { rejectCrossOrigin } from "@/lib/http/origin";
 import { reportError } from "@/lib/observability/alerts";
-import { requestIdFrom } from "@/lib/observability/log";
+import { logEvent, requestIdFrom } from "@/lib/observability/log";
 
 /**
  * POST /api/orders/[orderId]/payment — what the diner's receipt needs.
@@ -149,6 +150,15 @@ export async function POST(request: Request, { params }: RouteParams) {
       return gone;
     }
 
+    const gate = await getCafePaymentGate(db, row.restaurantId);
+    if (!gate.cardsAvailable) {
+      logEvent("info", "payments.gate_refused", {
+        requestId,
+        restaurantId: row.restaurantId,
+        route: "payment_read",
+        reason: gate.reason,
+      });
+    }
     const paymentAccount = await getPaymentAccount(db, row.restaurantId);
     const decision = resolveCheckout({
       mode: paymentAccount?.mode ?? "at_venue",
@@ -160,6 +170,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           }
         : null,
       order: { currency: row.currency, totalCents: row.totalCents },
+      gateOpen: gate.cardsAvailable,
     });
 
     // Optional live read for the Stripe return page. A session minted for a

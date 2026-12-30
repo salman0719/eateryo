@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/features/payments/provider", () => ({
   getStripeSecret: () => "sk_test_checkout_origin",
+  stripeSecretFor: () => ({ secret: "sk_test_checkout_origin", error: null }),
   createCheckoutSession: mocks.createCheckoutSession,
   retrieveCheckoutSession: mocks.retrieveCheckoutSession,
 }));
