@@ -4,13 +4,20 @@ import Link from "next/link";
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { LaunchChecklist } from "@/components/launch/launch-checklist";
+import { evaluatePublicPaymentGate } from "@/features/payments/availability";
 import { WorkspaceProvider } from "@/features/tenancy/workspace-context";
 
 export const metadata: Metadata = {
   title: "Free while it lasts — Eateryo",
   description:
-    "Turn a menu photo into a public menu link with QR table ordering. Free during the Eateryo launch promotion — no card, no checkout.",
+    "Turn a menu photo into a public menu link with QR table ordering. Free during the Eateryo launch promotion.",
 };
+
+const LAUNCH_INTRO_CLOSED =
+  "During the launch promotion, everything here is free: your public menu page, the QR table cards, and the live order board. Eateryo charges cafés nothing — there is no checkout, no plan to cancel. Diners pay the café at the counter; no online card payments are offered in this environment.";
+
+const LAUNCH_INTRO_OPEN =
+  "During the launch promotion, everything here is free: your public menu page, the QR table cards, and the live order board. Eateryo charges cafés nothing — there is no checkout, no plan to cancel. The free launch promotion is separate from card payments: when a café turns them on, diners pay the café through the café's own Stripe account, and Eateryo never holds the money.";
 
 const WHAT_YOU_GET = [
   {
@@ -40,21 +47,20 @@ const WHAT_YOU_GET = [
 ];
 
 export default function LaunchPage() {
+  const publicOffered = evaluatePublicPaymentGate().publicOffered;
+
   return (
     <>
       <SiteHeader getStarted={false} />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
         <p className="inline-flex items-center rounded-full bg-warning-100 px-3 py-1 text-xs font-semibold text-warning-900">
-          Free while it lasts — no payment step
+          Free while it lasts — Eateryo charges cafés nothing
         </p>
         <h1 className="mt-3 text-3xl font-bold tracking-tight text-ink-900 sm:text-4xl">
           One photo to a live menu with table ordering
         </h1>
         <p className="mt-3 max-w-2xl text-base text-ink-600">
-          During the launch promotion, everything here is free: your public menu page, the QR table
-          cards, and the live order board. There is no checkout, no card, and no plan to cancel.
-          (That is about what we charge — a café can still take card payment from its own diners
-          through its own Stripe account.)
+          {publicOffered ? LAUNCH_INTRO_OPEN : LAUNCH_INTRO_CLOSED}
         </p>
         <p className="mt-2 max-w-2xl text-sm text-ink-500">
           We will tell cafés already using it before anything about that ever changes.
@@ -87,8 +93,22 @@ export default function LaunchPage() {
           <h2 className="text-base font-semibold text-ink-900">What it is not</h2>
           <ul className="mt-2 space-y-1.5 text-sm text-ink-600">
             <li>
-              <strong className="font-medium text-ink-800">Not a payment system.</strong> Diners
-              order; money still changes hands at the counter, exactly as it does today.
+              {publicOffered ? (
+                <>
+                  <strong className="font-medium text-ink-800">
+                    Card payments are the café&rsquo;s.
+                  </strong>{" "}
+                  Diners can pay the café by card only when the café turns cards on in Settings →
+                  Ordering. Payments run on the café&rsquo;s own Stripe account, and Eateryo never
+                  holds the money.
+                </>
+              ) : (
+                <>
+                  <strong className="font-medium text-ink-800">Not a payment system.</strong> Diners
+                  order; money changes hands at the counter. No online card payments are offered in
+                  this environment.
+                </>
+              )}
             </li>
             <li>
               <strong className="font-medium text-ink-800">No diner accounts.</strong> A guest types
