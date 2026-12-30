@@ -32,3 +32,32 @@ export function openPaymentGateEnv(overrides: PaymentGateEnv = {}): PaymentGateE
     ...overrides,
   };
 }
+
+const INSTALLED_ENV_KEYS = [
+  "STRIPE_PAYMENTS_ENABLED",
+  "STRIPE_SECRET_KEY",
+  "VERCEL_ENV",
+  "FEATURE_FLAGS",
+] as const;
+
+/**
+ * Put an open gate into process.env for route tests; returns a restore
+ * function for afterEach.
+ */
+export function installOpenPaymentGateEnv(overrides: PaymentGateEnv = {}): () => void {
+  const env = openPaymentGateEnv(overrides);
+  const previous = new Map<string, string | undefined>();
+  for (const key of INSTALLED_ENV_KEYS) {
+    previous.set(key, process.env[key]);
+    const value = env[key];
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+  return () => {
+    for (const key of INSTALLED_ENV_KEYS) {
+      const value = previous.get(key);
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  };
+}
