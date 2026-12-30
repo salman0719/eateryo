@@ -20,6 +20,7 @@ function body(
     pickupPayment?: "online" | "counter" | "choice";
     pickupCardReady?: boolean;
     pickupSetupOffered?: boolean;
+    cardsAvailable?: boolean;
     pickupMode?: "pickup" | null;
     resumeToken?: string | null;
   } = {}
@@ -38,6 +39,7 @@ function body(
       pickupPayment: overrides.pickupPayment ?? "online",
       pickupCardReady: overrides.pickupCardReady ?? true,
       pickupSetupOffered: overrides.pickupSetupOffered ?? true,
+      cardsAvailable: overrides.cardsAvailable ?? true,
       pickupMode: overrides.pickupMode ?? null,
       resumeToken: overrides.resumeToken ?? null,
       returnPay: null,

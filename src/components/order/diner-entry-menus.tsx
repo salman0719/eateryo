@@ -104,6 +104,7 @@ export async function DinerEntryMenus({
       pickupPayment={pickupPayment}
       pickupCardReady={pickupCardReady}
       pickupSetupOffered={gate.setupOffered}
+      cardsAvailable={gate.cardsAvailable}
       pickupMode={pickupMode}
       dineInHref={dineInHref ?? null}
       resumeToken={resumeToken}
