@@ -24,6 +24,10 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+// Payment history and deployment flags are per request: never prerender
+// (Next 16 cacheComponents), like other pages that read the database.
+export const instant = false;
+
 export default async function PrivacyPage() {
   await connection();
   const email = contactEmail();
