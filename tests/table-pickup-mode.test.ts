@@ -19,6 +19,7 @@ function body(
     pickupEstimate?: string;
     pickupPayment?: "online" | "counter" | "choice";
     pickupCardReady?: boolean;
+    pickupSetupOffered?: boolean;
     pickupMode?: "pickup" | null;
     resumeToken?: string | null;
   } = {}
@@ -36,6 +37,7 @@ function body(
       pickupEstimate: overrides.pickupEstimate ?? DEFAULT_PICKUP_ESTIMATE,
       pickupPayment: overrides.pickupPayment ?? "online",
       pickupCardReady: overrides.pickupCardReady ?? true,
+      pickupSetupOffered: overrides.pickupSetupOffered ?? true,
       pickupMode: overrides.pickupMode ?? null,
       resumeToken: overrides.resumeToken ?? null,
       returnPay: null,
@@ -110,6 +112,34 @@ describe("table landing ?mode=pickup", () => {
     expect(html).toContain("How would you like to pay?");
     expect(html).toContain("Pay online now");
     expect(html).toContain("Pay at pickup");
+  });
+
+  it("hides online choices and card wording while the launch gate is closed", () => {
+    const choice = body({
+      pickupMode: "pickup",
+      pickupEnabled: true,
+      pickupPayment: "choice",
+      pickupCardReady: false,
+      pickupSetupOffered: false,
+    });
+    expect(choice).toContain("Pay at pickup — cash or card at the counter.");
+    expect(choice).not.toContain("How would you like to pay?");
+    expect(choice).not.toContain("Pay online");
+    expect(choice).not.toContain("not set up yet");
+    expect(choice).not.toContain("Stripe");
+    expect(choice).not.toMatch(/type="radio"/);
+
+    const online = body({
+      pickupMode: "pickup",
+      pickupEnabled: true,
+      pickupPayment: "online",
+      pickupCardReady: false,
+      pickupSetupOffered: false,
+    });
+    expect(online).toContain("Pay at pickup — cash or card at the counter.");
+    expect(online).not.toContain("Pay online");
+    expect(online).not.toContain("not set up yet");
+    expect(online).not.toContain("Stripe");
   });
 
   it("renders the normal table flow without ?mode=pickup", () => {

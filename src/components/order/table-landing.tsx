@@ -50,6 +50,11 @@ export interface TableLandingProps {
   pickupPayment: "online" | "counter" | "choice";
   /** False when the café cannot take a card, so the copy never promises one. */
   pickupCardReady: boolean;
+  /**
+   * False when the café is outside the launch gate: pickup shows one counter
+   * sentence with no online choice or Stripe wording.
+   */
+  pickupSetupOffered: boolean;
   pickupMode: "pickup" | null;
   /**
    * The reloadable order token from `?track=`, read server-side so the
@@ -88,6 +93,7 @@ export function TableLandingBody({
   pickupEstimate,
   pickupPayment,
   pickupCardReady,
+  pickupSetupOffered,
   pickupMode,
   resumeToken,
   returnPay,
@@ -254,6 +260,7 @@ export function TableLandingBody({
           restaurantName={restaurantName}
           estimate={pickupEstimate}
           payment={pickupPayment}
+          setupOffered={pickupSetupOffered}
           cardReady={pickupCardReady}
           onContinue={(contact, payOnline) => setPickupContact({ contact, payOnline })}
         />
@@ -322,6 +329,7 @@ export function TableLandingBody({
             restaurantName={restaurantName}
             estimate={pickupEstimate}
             payment={pickupPayment}
+            setupOffered={pickupSetupOffered}
             cardReady={pickupCardReady}
             initialContact={pickupContact.contact}
             initialPayOnline={pickupContact.payOnline}
