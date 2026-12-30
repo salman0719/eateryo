@@ -15,8 +15,7 @@ import {
   updatePickupPrefs,
   type PickupPrefsView,
 } from "@/features/pickup/client";
-import { fetchPaymentsStatus } from "@/features/payments/client";
-import { isOnlineCardReady } from "@/features/payments/resolver";
+import type { PaymentsAvailability } from "@/features/payments/client";
 import { SyncError } from "@/features/menus/sync";
 
 function describeFailure(failure: unknown): string {
@@ -45,43 +44,26 @@ const PAYMENT_OPTIONS = [
 export function PickupCard({
   restaurantId,
   restaurantName,
+  availability,
   canManage = true,
 }: {
   restaurantId: string;
   restaurantName: string;
+  /** Server gate for this café; closed hides all card payment choices. */
+  availability: PaymentsAvailability;
   /** False for a reader: the preferences show, the controls do not save. */
   canManage?: boolean;
 }) {
   const [prefs, setPrefs] = useState<PickupPrefsView | null>(null);
-  const [cardReady, setCardReady] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const setupOffered = availability.setupOffered;
+  const cardReady = availability.cardsAvailable;
 
   useEffect(() => {
     let cancelled = false;
-    async function loadCardReady() {
-      try {
-        const account = await fetchPaymentsStatus(restaurantId);
-        if (!cancelled) {
-          setCardReady(
-            isOnlineCardReady(
-              account
-                ? {
-                    mode: account.mode,
-                    status: account.status,
-                    chargesEnabled: account.chargesEnabled,
-                    currency: account.defaultCurrency,
-                  }
-                : null
-            )
-          );
-        }
-      } catch {
-        if (!cancelled) setCardReady(null);
-      }
-    }
     void (async () => {
       setLoading(true);
       setError(null);
@@ -94,25 +76,9 @@ export function PickupCard({
       } finally {
         if (!cancelled) setLoading(false);
       }
-      await loadCardReady();
     })();
-    // The Card payments card lives on the same page and can flip the global
-    // switch without remounting this card, so re-read on its change event
-    // and when the tab regains focus (e.g. back from Stripe).
-    function handlePaymentsChanged(event: Event) {
-      const detail = (event as CustomEvent<{ restaurantId?: string }>).detail;
-      if (detail?.restaurantId && detail.restaurantId !== restaurantId) return;
-      void loadCardReady();
-    }
-    function handleFocus() {
-      void loadCardReady();
-    }
-    window.addEventListener("eateryo:payments-changed", handlePaymentsChanged);
-    window.addEventListener("focus", handleFocus);
     return () => {
       cancelled = true;
-      window.removeEventListener("eateryo:payments-changed", handlePaymentsChanged);
-      window.removeEventListener("focus", handleFocus);
     };
   }, [restaurantId]);
 
@@ -124,7 +90,8 @@ export function PickupCard({
     try {
       const saved = await updatePickupPrefs(restaurantId, {
         enabled: prefs.enabled,
-        payment: prefs.payment,
+        // Closed gate accepts only the counter; the stored card preference waits.
+        payment: setupOffered ? prefs.payment : "counter",
         estimate: prefs.estimate,
       });
       setPrefs(saved);
@@ -164,33 +131,39 @@ export function PickupCard({
             />
             Take pickup orders
           </label>
-          <fieldset disabled={!prefs.enabled || !canManage} className="flex flex-col gap-2">
-            <legend className="text-xs font-medium text-ink-600">
-              Payment for pickup (pay online by default)
-            </legend>
-            {PAYMENT_OPTIONS.map((option) => (
-              <label
-                key={option.value}
-                className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-200 px-3 py-2 text-sm text-ink-900"
-              >
-                <input
-                  type="radio"
-                  name={`pickup-payment-${restaurantId}`}
-                  value={option.value}
-                  checked={prefs.payment === option.value}
-                  onChange={() =>
-                    setPrefs({ ...prefs, payment: option.value as typeof prefs.payment })
-                  }
-                  className="mt-1 h-4 w-4 shrink-0 accent-accent-700"
-                />
-                <span>
-                  <span className="font-medium">{option.label}</span>
-                  <span className="block text-xs leading-5 text-ink-500">{option.hint}</span>
-                </span>
-              </label>
-            ))}
-          </fieldset>
-          {prefs.payment !== "counter" && cardReady === false && (
+          {setupOffered ? (
+            <fieldset disabled={!prefs.enabled || !canManage} className="flex flex-col gap-2">
+              <legend className="text-xs font-medium text-ink-600">
+                Payment for pickup (pay online by default)
+              </legend>
+              {PAYMENT_OPTIONS.map((option) => (
+                <label
+                  key={option.value}
+                  className="flex cursor-pointer items-start gap-3 rounded-xl border border-line-200 px-3 py-2 text-sm text-ink-900"
+                >
+                  <input
+                    type="radio"
+                    name={`pickup-payment-${restaurantId}`}
+                    value={option.value}
+                    checked={prefs.payment === option.value}
+                    onChange={() =>
+                      setPrefs({ ...prefs, payment: option.value as typeof prefs.payment })
+                    }
+                    className="mt-1 h-4 w-4 shrink-0 accent-accent-700"
+                  />
+                  <span>
+                    <span className="font-medium">{option.label}</span>
+                    <span className="block text-xs leading-5 text-ink-500">{option.hint}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <div className="rounded-xl border border-line-200 px-3 py-2 text-sm text-ink-900">
+              Pay at pickup — cash or card at the counter.
+            </div>
+          )}
+          {setupOffered && prefs.payment !== "counter" && !cardReady && (
             <p className="rounded-xl border border-warning-200 bg-warning-50 px-3 py-2 text-xs leading-5 text-warning-900">
               Card payment is not set up yet — pickup orders will show as pay at the counter.
               Connect Stripe in Card payments to take cards, or choose Pay at pickup.

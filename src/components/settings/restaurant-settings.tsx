@@ -32,6 +32,7 @@ import {
   type MemberOption,
   type PendingInvitation,
 } from "@/features/tenancy/client";
+import { fetchPaymentsAvailability, type PaymentsAvailability } from "@/features/payments/client";
 import { useWorkspace } from "@/features/tenancy/workspace-context";
 import { SyncError } from "@/features/menus/sync";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -328,28 +329,12 @@ export function RestaurantSettings({
           ))}
 
         {tab === "ordering" && selected && (
-          <>
-            <OrderAlertsCard
-              key={`alerts-${selected.id}`}
-              restaurantId={selected.id}
-              restaurantName={selected.name}
-              canManage={canManageSettings}
-            />
-
-            <PaymentsCard
-              key={`payments-${selected.id}`}
-              restaurantId={selected.id}
-              restaurantName={selected.name}
-              canManage={canManageSettings}
-            />
-
-            <PickupCard
-              key={`pickup-${selected.id}`}
-              restaurantId={selected.id}
-              restaurantName={selected.name}
-              canManage={canManageSettings}
-            />
-          </>
+          <OrderingSettings
+            key={`ordering-${selected.id}`}
+            restaurantId={selected.id}
+            restaurantName={selected.name}
+            canManage={canManageSettings}
+          />
         )}
 
         {/* Account scope: export and deletion do not change with the workspace
@@ -369,6 +354,96 @@ export function RestaurantSettings({
       </div>
       {dialog}
     </div>
+  );
+}
+
+const CLOSED_AVAILABILITY: PaymentsAvailability = {
+  setupOffered: false,
+  cardsAvailable: false,
+  publicOffered: false,
+  reason: "lookup_failed",
+};
+
+/**
+ * The Ordering tab: one availability read decides whether the Stripe card
+ * mounts and which pickup payment choices render. While the read is pending
+ * no Stripe surface shows; a failed read fails closed to counter-only.
+ */
+function OrderingSettings({
+  restaurantId,
+  restaurantName,
+  canManage,
+}: {
+  restaurantId: string;
+  restaurantName: string;
+  canManage: boolean;
+}) {
+  const [availability, setAvailability] = useState<PaymentsAvailability | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const next = await fetchPaymentsAvailability(restaurantId);
+        if (!cancelled) setAvailability(next);
+      } catch {
+        if (!cancelled) setAvailability(CLOSED_AVAILABILITY);
+      }
+    }
+    void load();
+    // The Card payments card can change account readiness without remounting
+    // the tab; re-read the gate on its change event.
+    function handlePaymentsChanged(event: Event) {
+      const detail = (event as CustomEvent<{ restaurantId?: string }>).detail;
+      if (detail?.restaurantId && detail.restaurantId !== restaurantId) return;
+      void load();
+    }
+    window.addEventListener("eateryo:payments-changed", handlePaymentsChanged);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("eateryo:payments-changed", handlePaymentsChanged);
+    };
+  }, [restaurantId]);
+
+  return (
+    <>
+      <OrderAlertsCard
+        key={`alerts-${restaurantId}`}
+        restaurantId={restaurantId}
+        restaurantName={restaurantName}
+        canManage={canManage}
+      />
+
+      {availability === null ? (
+        <div
+          role="status"
+          aria-busy="true"
+          className="rounded-2xl border border-line-200 bg-surface-base p-5"
+        >
+          <span className="sr-only">Loading ordering settings…</span>
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="mt-3 h-9 w-full max-w-sm" />
+        </div>
+      ) : (
+        <>
+          {availability.setupOffered && (
+            <PaymentsCard
+              key={`payments-${restaurantId}`}
+              restaurantId={restaurantId}
+              restaurantName={restaurantName}
+              canManage={canManage}
+            />
+          )}
+          <PickupCard
+            key={`pickup-${restaurantId}`}
+            restaurantId={restaurantId}
+            restaurantName={restaurantName}
+            availability={availability}
+            canManage={canManage}
+          />
+        </>
+      )}
+    </>
   );
 }
 
