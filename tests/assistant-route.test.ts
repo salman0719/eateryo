@@ -5,7 +5,8 @@ import { recordAssistantUsage } from "@/features/assistant/repo";
 import { createSampleMenuDocument } from "@/features/menu/sample-menu";
 import { createMenuForUser, getMenuForUser, type ServerMenu } from "@/features/menus/repo";
 import { createRestaurant } from "@/features/tenancy/repo";
-import { assistantUsage, restaurantMembership } from "@/lib/db/schema";
+import { assistantUsage, restaurantMembership, restaurantPaymentAccount } from "@/lib/db/schema";
+import { installOpenPaymentGateEnv } from "./helpers/payments-gate";
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
@@ -250,7 +251,9 @@ describe("POST /api/assistant", () => {
     expect(body.max_tokens).toBe(800);
     expect(body.messages[0].role).toBe("system");
     expect(body.messages[0].content).toContain("Bistro Four (owner)");
+    expect(body.messages[0].content).toContain("card payments: off");
     expect(body.messages[0].content).toContain("Editor → Preview");
+    expect(body.messages[0].content).not.toContain("There are no payments");
     expect(body.messages[body.messages.length - 1]).toEqual({
       role: "user",
       content: "How do I publish my menu?",
@@ -363,6 +366,68 @@ describe("POST /api/assistant", () => {
     const payload = await response.json();
     expect(payload.error.code).toBe("assistant_unavailable");
     expect(payload.error.message).toContain("busy");
+  });
+
+  it("tells the assistant when setup is offered but the café cannot take cards", async () => {
+    const userId = await seedUser();
+    holder.userId = userId;
+    await seedMenu(userId);
+    const restore = installOpenPaymentGateEnv({
+      FEATURE_FLAGS: JSON.stringify({
+        assistant: { enabled: true },
+        payments: { enabled: true },
+      }),
+    });
+    try {
+      fetchMock.mockResolvedValueOnce(chatResponse("Card setup is in Settings → Ordering."));
+      const response = await POST(request({ message: "Can I take cards?" }));
+      expect(response.status).toBe(200);
+      const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)) as {
+        messages: Array<{ content: string }>;
+      };
+      expect(body.messages[0].content).toContain(
+        "card payments: setup available in Settings → Ordering → Card payments, not taking cards yet"
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  it("tells the assistant when card payments are on for the café", async () => {
+    const userId = await seedUser();
+    holder.userId = userId;
+    const { restaurantId } = await seedMenu(userId);
+    await holder.db!.insert(restaurantPaymentAccount).values({
+      restaurantId,
+      provider: "stripe",
+      mode: "online",
+      livemode: false,
+      externalAccountId: "acct_assistant_ready",
+      status: "active",
+      chargesEnabled: true,
+      payoutsEnabled: true,
+      detailsSubmitted: true,
+      defaultCurrency: "AUD",
+      connectedAt: new Date(),
+    });
+    const restore = installOpenPaymentGateEnv({
+      FEATURE_FLAGS: JSON.stringify({
+        assistant: { enabled: true },
+        payments: { enabled: true },
+      }),
+    });
+    try {
+      fetchMock.mockResolvedValueOnce(chatResponse("Yes, card payments are on."));
+      const response = await POST(request({ message: "Can I take cards?" }));
+      expect(response.status).toBe(200);
+      const body = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body)) as {
+        messages: Array<{ content: string }>;
+      };
+      expect(body.messages[0].content).toContain("card payments: on for this café");
+      expect(body.messages[0].content).not.toContain("card payments: off");
+    } finally {
+      restore();
+    }
   });
 });
 
