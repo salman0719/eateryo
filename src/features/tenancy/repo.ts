@@ -77,6 +77,33 @@ export async function getRestaurantForUser(
   return rows[0] ? withAccess(rows[0]) : null;
 }
 
+/** Owner identity used by server-side rollout checks. */
+export interface RestaurantOwnerIdentity {
+  userId: string;
+  email: string;
+}
+
+/**
+ * Every owner of a restaurant with their account email. Staff are excluded:
+ * the payments rollout allowlist opens a café only through an owner.
+ */
+export async function listOwnerIdentitiesForRestaurant(
+  db: TenancyDb,
+  restaurantId: string
+): Promise<RestaurantOwnerIdentity[]> {
+  return db
+    .select({ userId: restaurantMembership.userId, email: user.email })
+    .from(restaurantMembership)
+    .innerJoin(user, eq(user.id, restaurantMembership.userId))
+    .where(
+      and(
+        eq(restaurantMembership.restaurantId, restaurantId),
+        eq(restaurantMembership.role, "owner")
+      )
+    )
+    .orderBy(asc(restaurantMembership.createdAt), asc(restaurantMembership.userId));
+}
+
 /**
  * The restaurant the user owns, or null.
  *
