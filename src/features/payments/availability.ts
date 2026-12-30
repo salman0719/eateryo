@@ -32,6 +32,10 @@ import { isCardCurrencySupported } from "./resolver";
 
 export const STRIPE_PAYMENTS_ENABLED_ENV = "STRIPE_PAYMENTS_ENABLED";
 
+/** Copy for owner actions refused while the café gate is closed. */
+export const PAYMENTS_FEATURE_DISABLED_MESSAGE =
+  "Card payments are not available for this café right now.";
+
 export type PaymentGateEnv = Record<string, string | undefined>;
 
 export type PaymentKeyFailure =

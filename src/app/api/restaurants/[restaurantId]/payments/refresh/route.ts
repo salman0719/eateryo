@@ -1,12 +1,17 @@
 import { NextResponse } from "next/server";
 
 import { getPaymentAccountForMember } from "@/features/payments/accounts";
+import {
+  getCafePaymentGate,
+  PAYMENTS_FEATURE_DISABLED_MESSAGE,
+} from "@/features/payments/availability";
 import { createAccountLink, getStripeSecret } from "@/features/payments/provider";
 import { getRestaurantForUser } from "@/features/tenancy/repo";
 import { AccountStateError, assertAccountActive } from "@/lib/auth/account-state";
 import { getSessionUserId } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { rejectCrossOrigin } from "@/lib/http/origin";
+import { logEvent, requestIdFrom } from "@/lib/observability/log";
 
 /**
  * POST …/payments/refresh — owner-only. Mints a fresh onboarding link for
@@ -30,6 +35,7 @@ export async function POST(request: Request, { params }: RouteParams) {
   const crossOrigin = rejectCrossOrigin(request);
   if (crossOrigin) return crossOrigin;
 
+  const requestId = requestIdFrom(request);
   let userId: string | null = null;
   try {
     userId = await getSessionUserId();
@@ -39,18 +45,29 @@ export async function POST(request: Request, { params }: RouteParams) {
   if (!userId) return errorResponse("unauthorized", "Sign in to continue.", 401);
   const { restaurantId } = await params;
 
-  const secret = getStripeSecret();
-  if (!secret)
-    return errorResponse("payments_not_configured", "Card payments are not configured yet.", 503);
-
   try {
-    await assertAccountActive(getDb(), userId);
-    const member = await getRestaurantForUser(getDb(), userId, restaurantId);
+    const db = getDb();
+    await assertAccountActive(db, userId);
+    const member = await getRestaurantForUser(db, userId, restaurantId);
     if (!member) return errorResponse("not_found", "That restaurant does not exist.", 404);
     if (member.role !== "owner") {
       return errorResponse("forbidden", "Only an owner can reconnect card payments.", 403);
     }
-    const account = await getPaymentAccountForMember(getDb(), userId, restaurantId);
+    const gate = await getCafePaymentGate(db, restaurantId);
+    if (!gate.setupOffered) {
+      logEvent("info", "payments.gate_refused", {
+        requestId,
+        restaurantId,
+        route: "owner.payments_refresh",
+        reason: gate.reason,
+      });
+      return errorResponse("feature_disabled", PAYMENTS_FEATURE_DISABLED_MESSAGE, 403);
+    }
+    const secret = getStripeSecret();
+    if (!secret) {
+      return errorResponse("payments_not_configured", "Card payments are not configured yet.", 503);
+    }
+    const account = await getPaymentAccountForMember(db, userId, restaurantId);
     if (!account) {
       return errorResponse("not_connected", "Connect Stripe first, then refresh the link.", 409);
     }
