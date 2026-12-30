@@ -9,6 +9,11 @@ import {
   type PaymentGateDecision,
 } from "@/features/payments/availability";
 import {
+  CARD_PAYMENT_PAUSED_COPY,
+  fallbackCopy,
+  resolveCheckout,
+} from "@/features/payments/resolver";
+import {
   addMemberForOwner,
   createRestaurant,
   listOwnerIdentitiesForRestaurant,
@@ -269,6 +274,18 @@ describe("evaluatePublicPaymentGate", () => {
       publicOffered: true,
       reason: "ready",
     });
+  });
+
+  it("keeps the gate_closed checkout reason and paused copy", () => {
+    expect(
+      resolveCheckout({
+        mode: "online",
+        account: { status: "active", chargesEnabled: true, currency: "AUD" },
+        order: { currency: "AUD", totalCents: 1350 },
+        gateOpen: false,
+      })
+    ).toEqual({ mode: "at_venue", reason: "gate_closed" });
+    expect(fallbackCopy("gate_closed")).toBe(CARD_PAYMENT_PAUSED_COPY);
   });
 
   it("fails closed for switch, key, rollout and malformed config", () => {

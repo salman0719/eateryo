@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { isCardReady, isOnlineCardReady, resolveCheckout } from "@/features/payments/resolver";
+import {
+  CARD_PAYMENT_PAUSED_COPY,
+  fallbackCopy,
+  isCardReady,
+  isOnlineCardReady,
+  resolveCheckout,
+} from "@/features/payments/resolver";
 
 /**
  * Commit 2 gate table: every "why is there no pay button?" answer in one
@@ -12,6 +18,58 @@ const ACTIVE = { status: "active", chargesEnabled: true, currency: "AUD" };
 const ORDER = { currency: "AUD", totalCents: 1350 };
 
 describe("resolveCheckout", () => {
+  it("forces the counter with gate_closed before any account or order check", () => {
+    expect(
+      resolveCheckout({ mode: "online", account: ACTIVE, order: ORDER, gateOpen: false })
+    ).toEqual({ mode: "at_venue", reason: "gate_closed" });
+    expect(
+      resolveCheckout({
+        mode: "online",
+        account: null,
+        order: { currency: null, totalCents: null },
+        gateOpen: false,
+      })
+    ).toEqual({ mode: "at_venue", reason: "gate_closed" });
+  });
+
+  it("keeps the existing readiness rules with the gate explicitly open", () => {
+    expect(
+      resolveCheckout({ mode: "online", account: ACTIVE, order: ORDER, gateOpen: true })
+    ).toEqual({ mode: "online", reason: "ready" });
+    expect(
+      resolveCheckout({
+        mode: "online",
+        account: { ...ACTIVE, status: "pending" },
+        order: ORDER,
+        gateOpen: true,
+      })
+    ).toEqual({ mode: "at_venue", reason: "provider_pending" });
+    expect(
+      resolveCheckout({
+        mode: "online",
+        account: ACTIVE,
+        order: { ...ORDER, totalCents: null },
+        gateOpen: true,
+      })
+    ).toEqual({ mode: "at_venue", reason: "unpriced_lines" });
+    expect(
+      resolveCheckout({
+        mode: "online",
+        account: ACTIVE,
+        order: { ...ORDER, currency: "USD" },
+        gateOpen: true,
+      })
+    ).toEqual({ mode: "at_venue", reason: "currency_unsupported" });
+  });
+
+  it("gives the paused receipt copy for a closed gate", () => {
+    expect(fallbackCopy("gate_closed")).toBe(CARD_PAYMENT_PAUSED_COPY);
+    expect(CARD_PAYMENT_PAUSED_COPY).toContain(
+      "Payment pending — card payment is paused right now"
+    );
+    expect(CARD_PAYMENT_PAUSED_COPY).toContain("pay at the counter");
+  });
+
   it("takes no provider as pay-at-the-counter", () => {
     expect(resolveCheckout({ mode: "at_venue", account: null, order: ORDER })).toEqual({
       mode: "at_venue",
