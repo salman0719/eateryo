@@ -11,12 +11,12 @@ import { getSessionUser, type SessionUser } from "@/lib/auth/session";
 
 import { evaluateFeatureFlags, readFeatureFlagConfig, type FeatureFlagConfig } from "./config";
 import { previewKeysFromRequest } from "./preview";
-import type { FeatureFlagKey, FeatureFlags } from "./registry";
+import type { ClientFeatureFlagKey, FeatureFlags } from "./registry";
 
 export interface FeatureContext {
   user: SessionUser;
   flags: FeatureFlags;
-  preview: FeatureFlagKey[];
+  preview: ClientFeatureFlagKey[];
 }
 
 type ResolveOptions = {

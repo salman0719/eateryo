@@ -9,7 +9,7 @@ import {
   FEATURE_PREVIEW_COOKIE,
   FEATURE_PREVIEW_HEADER,
   parseFeaturePreviewKeys,
-  type FeatureFlagKey,
+  type ClientFeatureFlagKey,
 } from "./registry";
 
 function readCookie(cookieHeader: string | null, name: string): string | null {
@@ -31,7 +31,9 @@ function readCookie(cookieHeader: string | null, name: string): string | null {
  * The proxy-owned header wins when present (even when empty: that is how
  * `?ff=off` takes effect immediately); the cookie covers later requests.
  */
-export function previewKeysFromRequest(request: Request | null | undefined): FeatureFlagKey[] {
+export function previewKeysFromRequest(
+  request: Request | null | undefined
+): ClientFeatureFlagKey[] {
   if (request) {
     const header = request.headers.get(FEATURE_PREVIEW_HEADER);
     if (header !== null) return parseFeaturePreviewKeys(header);

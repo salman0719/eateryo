@@ -13,6 +13,7 @@ import {
 } from "@/features/assistant/schema";
 import type { AssistantProposal } from "@/features/assistant/proposal";
 import { resolveFeatureContext } from "@/features/flags/server";
+import { getCafePaymentGate } from "@/features/payments/availability";
 import {
   getMenuWithRoleForUser,
   listMenusForUser,
@@ -30,6 +31,7 @@ import {
   buildAssistantMessages,
   buildAssistantSystemPrompt,
   type AssistantContextRestaurant,
+  type AssistantPaymentAvailability,
 } from "@/lib/ai/assistant/prompt";
 import { requestAssistantProposal } from "@/lib/ai/assistant/propose";
 import { AccountStateError, assertAccountActive } from "@/lib/auth/account-state";
@@ -81,19 +83,34 @@ function noStore(response: NextResponse): NextResponse {
   return response;
 }
 
+function paymentAvailabilityFor(gate: {
+  setupOffered: boolean;
+  cardsAvailable: boolean;
+}): AssistantPaymentAvailability {
+  if (gate.cardsAvailable) return "ready";
+  return gate.setupOffered ? "setup_not_ready" : "off";
+}
+
 /** The account block the assistant may see: the caller's own restaurants only. */
 async function buildContext(db: TenancyDb, userId: string): Promise<AssistantContextRestaurant[]> {
   const [restaurants, menus] = await Promise.all([
     listRestaurantsForUser(db, userId),
     listMenusForUser(db, userId),
   ]);
-  return restaurants.map((restaurant) => ({
-    name: restaurant.name,
-    role: restaurant.role,
-    menus: menus
-      .filter((menu) => menu.restaurantId === restaurant.id)
-      .map((menu) => ({ title: menu.title })),
-  }));
+  return Promise.all(
+    restaurants.map(async (restaurant) => {
+      // Fail closed to off: a gate lookup failure never opens card guidance.
+      const gate = await getCafePaymentGate(db, restaurant.id);
+      return {
+        name: restaurant.name,
+        role: restaurant.role,
+        menus: menus
+          .filter((menu) => menu.restaurantId === restaurant.id)
+          .map((menu) => ({ title: menu.title })),
+        payments: paymentAvailabilityFor(gate),
+      };
+    })
+  );
 }
 
 function usageEnvelope(summary: AssistantUsageSummary, used: number): AssistantUsageSummary {

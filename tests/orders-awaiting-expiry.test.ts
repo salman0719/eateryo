@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { GET as getBoard } from "@/app/api/orders/route";
 import { POST as postCheckout } from "@/app/api/orders/[orderId]/checkout/route";
@@ -17,7 +17,12 @@ import {
 } from "@/features/orders/repo";
 import { fallbackCopy } from "@/features/payments/resolver";
 import { createRestaurant } from "@/features/tenancy/repo";
-import { order as orderTable, orderLine as orderLineTable } from "@/lib/db/schema";
+import {
+  order as orderTable,
+  orderLine as orderLineTable,
+  restaurantPaymentAccount,
+} from "@/lib/db/schema";
+import { installOpenPaymentGateEnv } from "./helpers/payments-gate";
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
@@ -67,7 +72,10 @@ function orderParams(orderId: string): { params: Promise<{ orderId: string }> } 
   return { params: Promise.resolve({ orderId }) };
 }
 
+let restorePaymentGate: (() => void) | null = null;
+
 beforeEach(async () => {
+  restorePaymentGate = installOpenPaymentGateEnv();
   const { createTestDb, seedUser } = await import("./helpers/pg-test-db");
   holder.db = (await createTestDb()).db;
   ownerId = await seedUser(holder.db, "expiry-owner@cafe.test", "Owner");
@@ -75,6 +83,11 @@ beforeEach(async () => {
   restaurantId = (await createRestaurant(holder.db, ownerId, "Café Expiry")).id;
   holder.userId = ownerId;
 }, 60_000);
+
+afterEach(() => {
+  restorePaymentGate?.();
+  restorePaymentGate = null;
+});
 
 /** A kitchen-hidden card ticket of a given age, with one snapshotted line. */
 async function insertAwaitingCardOrder(options: {
@@ -302,6 +315,19 @@ describe("test-only TTL override", () => {
 
 describe("expired pay-link responses", () => {
   it("refuses a fresh checkout session for a stale ticket and cancels it", async () => {
+    await holder.db!.insert(restaurantPaymentAccount).values({
+      restaurantId,
+      provider: "stripe",
+      mode: "online",
+      livemode: false,
+      externalAccountId: "acct_expiry_ready",
+      status: "active",
+      chargesEnabled: true,
+      payoutsEnabled: true,
+      detailsSubmitted: true,
+      defaultCurrency: "AUD",
+      connectedAt: new Date(),
+    });
     const orderId = await insertAwaitingCardOrder({ ageMin: 31 });
     const { token } = await createOrderTrackingToken(holder.db!, orderId);
 

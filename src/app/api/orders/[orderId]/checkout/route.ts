@@ -12,6 +12,7 @@ import {
 import { cafeBaseUrl } from "@/features/orders/table-links";
 import { cafeRootFromOrigin } from "@/features/tables/subdomain";
 import { getPaymentAccount } from "@/features/payments/accounts";
+import { getCafePaymentGate } from "@/features/payments/availability";
 import {
   createCheckoutSession,
   getStripeSecret,
@@ -31,7 +32,7 @@ import {
 } from "@/lib/db/schema";
 import { preferredReturnOrigin, rejectCrossOrigin } from "@/lib/http/origin";
 import { reportError } from "@/lib/observability/alerts";
-import { requestIdFrom } from "@/lib/observability/log";
+import { logEvent, requestIdFrom } from "@/lib/observability/log";
 
 /**
  * POST /api/orders/[orderId]/checkout — mint (or reuse) a Checkout Session.
@@ -121,6 +122,22 @@ export async function POST(request: Request, { params }: RouteParams) {
     if (row.paymentStatus === "paid" || row.paymentStatus === "refunded") {
       return errorResponse("already_paid", "This order is already paid.", 409);
     }
+
+    // The café gate comes before expiry, checkout reuse or any Stripe call.
+    // A closed gate must not cancel or expire an existing order.
+    const gate = await getCafePaymentGate(db, row.restaurantId);
+    if (!gate.cardsAvailable) {
+      logEvent("info", "payments.gate_refused", {
+        requestId,
+        restaurantId: row.restaurantId,
+        route: "checkout",
+        reason: gate.reason,
+      });
+      return errorResponse("pay_unavailable", fallbackCopy("gate_closed"), 409, {
+        reason: "gate_closed",
+      });
+    }
+
     // The pay link lives until the 30-minute expiry — but only sessionless
     // tickets are swept here. One naming a Stripe session is owned by the
     // webhook (expiry) and `payment-check` (missed paid events): cancelling
@@ -156,6 +173,7 @@ export async function POST(request: Request, { params }: RouteParams) {
           }
         : null,
       order: { currency: row.currency, totalCents: row.totalCents },
+      gateOpen: gate.cardsAvailable,
     });
     if (decision.mode !== "online") {
       return errorResponse("pay_unavailable", fallbackCopy(decision.reason), 409, {

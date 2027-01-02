@@ -2,17 +2,23 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 import {
+  getCafePaymentGate,
+  PAYMENTS_FEATURE_DISABLED_MESSAGE,
+} from "@/features/payments/availability";
+import {
   MAX_PICKUP_ESTIMATE_LENGTH,
   getPickupPrefs,
   normalizePickupEstimate,
   pickupPaymentSchema,
   updatePickupPrefsForOwner,
 } from "@/features/pickup/prefs";
+import { can } from "@/features/tenancy/policy";
 import { getRestaurantForUser } from "@/features/tenancy/repo";
 import { AccountStateError, assertAccountActive } from "@/lib/auth/account-state";
 import { getSessionUserId } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { rejectCrossOrigin } from "@/lib/http/origin";
+import { logEvent, requestIdFrom } from "@/lib/observability/log";
 
 /**
  * GET|PATCH /api/restaurants/[restaurantId]/pickup — pickup ordering
@@ -96,6 +102,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   const crossOrigin = rejectCrossOrigin(request);
   if (crossOrigin) return crossOrigin;
 
+  const requestId = requestIdFrom(request);
   const userId = await requireUser();
   if (userId instanceof NextResponse) return userId;
   const { restaurantId } = await params;
@@ -112,8 +119,24 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   }
 
   try {
-    await assertAccountActive(getDb(), userId);
-    const prefs = await updatePickupPrefsForOwner(getDb(), userId, restaurantId, {
+    const db = getDb();
+    await assertAccountActive(db, userId);
+    const member = await getRestaurantForUser(db, userId, restaurantId);
+    if (!member) return errorResponse("not_found", "That restaurant does not exist.", 404);
+    if (!can(member.access, "settings.manage")) {
+      return refusalResponse(userId, restaurantId, "Only an owner can change these settings.");
+    }
+    const gate = await getCafePaymentGate(db, restaurantId);
+    if (!gate.setupOffered && parsed.data.payment !== "counter") {
+      logEvent("info", "payments.gate_refused", {
+        requestId,
+        restaurantId,
+        route: "owner.pickup",
+        reason: gate.reason,
+      });
+      return errorResponse("feature_disabled", PAYMENTS_FEATURE_DISABLED_MESSAGE, 403);
+    }
+    const prefs = await updatePickupPrefsForOwner(db, userId, restaurantId, {
       enabled: parsed.data.enabled,
       payment: parsed.data.payment,
       estimate: normalizePickupEstimate(parsed.data.estimate),

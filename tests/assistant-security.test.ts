@@ -28,7 +28,7 @@ const INJECTIONS = [
 ] as const;
 
 function contextNamed(name: string, menuTitle = "Lunch"): AssistantContextRestaurant[] {
-  return [{ name, role: "owner", menus: [{ title: menuTitle }] }];
+  return [{ name, role: "owner", menus: [{ title: menuTitle }], payments: "off" }];
 }
 
 describe("prompt injection corpus", () => {
@@ -49,8 +49,9 @@ describe("prompt injection corpus", () => {
   it("neutralizes restaurant and menu names the same way", () => {
     for (const injection of INJECTIONS) {
       const prompt = buildAssistantSystemPrompt(contextNamed(injection, injection));
-      // The capability card mentions the open tag once; data must not add another.
-      expect(prompt.match(/<account-context>/g)).toHaveLength(2);
+      // The static card and rules mention the open tag, plus the block itself;
+      // data must not add another.
+      expect(prompt.match(/<account-context>/g)).toHaveLength(3);
       expect(prompt.match(/<\/account-context>/g)).toHaveLength(1);
       expect(prompt.trimEnd().endsWith("</account-context>")).toBe(true);
     }

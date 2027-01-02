@@ -1,8 +1,13 @@
 # Free-launch runbook
 
-The launch is advertised as **free while it lasts**, with no payment step
-anywhere: no checkout, no payment link, no plan, nothing to cancel. Everything
-below exists so that promise can be made honestly and operated.
+The launch is advertised as **free while it lasts**: Eateryo charges cafés
+nothing — no checkout for Eateryo, no payment link, no plan, nothing to cancel.
+Café card payments are separate: diners can pay a café by card only when the
+café's Stripe account is ready and the server payments gate is open, and the
+money goes to the café's own Stripe account (Eateryo never holds it). When the
+gate is closed, no online card payments are offered and diners pay at the
+counter. Everything below exists so that promise can be made honestly and
+operated.
 
 Done when: a real café goes image → live URL → first order using only
 the packaged checklist, and a production failure reaches us without a user
@@ -27,6 +32,20 @@ where useful). Secrets stay server-side; none of them may be `NEXT_PUBLIC_`.
 | `GROQ_INPUT_USD_PER_MTOK`, `GROQ_OUTPUT_USD_PER_MTOK`     | recommended with Groq | Same for Groq. A vendor without both rates leaves its calls unpriced, so the panel reports the month's cost as unavailable rather than a partial sum.                                                                              |
 | `EXTRACTION_MONTHLY_CAP`                                  | optional              | The per-account cost brake (default 150/month).                                                                                                                                                                                    |
 | `ORDER_RETENTION_DAYS`                                    | optional              | Order history window (default 90).                                                                                                                                                                                                 |
+| `STRIPE_PAYMENTS_ENABLED`                                 | optional (off)        | Card payments deployment switch. Only `1`, `true` or `yes` opens it; anything else keeps card payments off. Needs a redeploy to change.                                                                                            |
+| `STRIPE_SECRET_KEY`                                       | optional (card on)    | Café card payments key. Preview/local accept `sk_test_…` or `rk_test_…` only; production accepts `sk_live_…` or `rk_live_…` only. Wrong environment, unknown or missing key fails closed.                                          |
+| `STRIPE_WEBHOOK_SECRET`                                   | optional (card on)    | Stripe webhook signature secret; the webhook route refuses to run without it. Keep it set while the gate is off so webhooks still reconcile existing rows.                                                                         |
+| `FEATURE_FLAGS`                                           | optional              | Server-side release switches for `assistant`, `assistantProposals` and `payments` (`disabled` wins, `enabled`, or `emails`/`userIds` allowlists). `?ff=payments` preview links are ignored. Use one JSON object for all flags.     |
+
+### Card payments launch gate
+
+Card payments stay off until three server-side layers pass —
+`STRIPE_PAYMENTS_ENABLED`, a key valid for the environment, and
+`FEATURE_FLAGS.payments` — and the café's own Stripe account is ready. Public
+copy on `/launch`, `/terms` and `/privacy` follows the deployment gate; owner
+Stripe setup and diner card payment each check the café gate too. Run the
+gate-off drill and use the emergency-stop steps in
+[`docs/payments-runbook.md`](payments-runbook.md) before opening it.
 
 ### PARKED: automatic order retention
 
@@ -101,8 +120,10 @@ Target: under ten minutes from photo to first order.
 Then check `/launch`: four verifiable steps should read done. Check Settings →
 Usage for one or two extractions against the cap.
 
-Nothing in this flow asks for a card. If any screen does, that is a bug and the
-launch must not be advertised until it is fixed.
+Nothing in this flow asks the café for a card to pay Eateryo. A diner paying
+the café by card is separate and appears only when the payments gate and the
+café's Stripe account are ready. If any screen asks the café for a card for
+Eateryo, that is a bug and the launch must not be advertised until it is fixed.
 
 ## 4. First week watch list
 

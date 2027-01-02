@@ -115,4 +115,41 @@ describe("stripeSecretFor (Vercel preview has NODE_ENV=production)", () => {
       }).error
     ).toBe("live_key_outside_production");
   });
+
+  it("accepts restricted live keys in production and restricted test keys on preview", () => {
+    expect(
+      stripeSecretFor({
+        STRIPE_SECRET_KEY: "rk_live_123",
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+      })
+    ).toEqual({ secret: "rk_live_123", error: null });
+    expect(
+      stripeSecretFor({
+        STRIPE_SECRET_KEY: "rk_test_123",
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+      })
+    ).toEqual({ secret: "rk_test_123", error: null });
+  });
+
+  it("keeps restricted keys bound to their environment and rejects other key shapes", () => {
+    expect(
+      stripeSecretFor({
+        STRIPE_SECRET_KEY: "rk_live_123",
+        NODE_ENV: "production",
+        VERCEL_ENV: "preview",
+      }).error
+    ).toBe("live_key_outside_production");
+    expect(
+      stripeSecretFor({
+        STRIPE_SECRET_KEY: "rk_test_123",
+        NODE_ENV: "production",
+        VERCEL_ENV: "production",
+      }).error
+    ).toBe("test_key_in_production");
+    expect(
+      stripeSecretFor({ STRIPE_SECRET_KEY: "pk_live_123", NODE_ENV: "production" }).error
+    ).toBe("unrecognized");
+  });
 });

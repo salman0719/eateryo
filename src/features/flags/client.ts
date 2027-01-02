@@ -13,11 +13,11 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 
 import {
-  DEFAULT_FEATURE_FLAGS,
-  FEATURE_FLAG_KEYS,
-  isFeatureFlagKey,
-  type FeatureFlagKey,
-  type FeatureFlags,
+  CLIENT_FEATURE_FLAG_KEYS,
+  DEFAULT_CLIENT_FEATURE_FLAGS,
+  isClientFeatureFlagKey,
+  type ClientFeatureFlagKey,
+  type ClientFeatureFlags,
 } from "./registry";
 
 const featureFlagsEnvelopeSchema = z.object({
@@ -26,8 +26,8 @@ const featureFlagsEnvelopeSchema = z.object({
 });
 
 export interface FeatureFlagsSnapshot {
-  flags: FeatureFlags;
-  preview: FeatureFlagKey[];
+  flags: ClientFeatureFlags;
+  preview: ClientFeatureFlagKey[];
 }
 
 export interface UseFeatureFlagsResult extends FeatureFlagsSnapshot {
@@ -36,7 +36,7 @@ export interface UseFeatureFlagsResult extends FeatureFlagsSnapshot {
 }
 
 const FALLBACK: FeatureFlagsSnapshot = {
-  flags: { ...DEFAULT_FEATURE_FLAGS },
+  flags: { ...DEFAULT_CLIENT_FEATURE_FLAGS },
   preview: [],
 };
 
@@ -44,14 +44,14 @@ function snapshotFrom(payload: unknown): FeatureFlagsSnapshot | null {
   const parsed = featureFlagsEnvelopeSchema.safeParse(payload);
   if (!parsed.success) return null;
 
-  const flags = { ...DEFAULT_FEATURE_FLAGS } as FeatureFlags;
-  for (const key of FEATURE_FLAG_KEYS) {
+  const flags = { ...DEFAULT_CLIENT_FEATURE_FLAGS } as ClientFeatureFlags;
+  for (const key of CLIENT_FEATURE_FLAG_KEYS) {
     const value = parsed.data.flags[key];
     if (typeof value === "boolean") flags[key] = value;
   }
   return {
     flags,
-    preview: parsed.data.preview.filter(isFeatureFlagKey),
+    preview: parsed.data.preview.filter(isClientFeatureFlagKey),
   };
 }
 

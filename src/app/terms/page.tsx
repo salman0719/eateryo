@@ -3,6 +3,7 @@ import Link from "next/link";
 
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { evaluatePublicPaymentGate } from "@/features/payments/availability";
 import { contactEmail, LEGAL_UPDATED, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -22,6 +23,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 export default function TermsPage() {
   const email = contactEmail();
+  const publicOffered = evaluatePublicPaymentGate().publicOffered;
 
   return (
     <>
@@ -38,13 +40,18 @@ export default function TermsPage() {
           </p>
         </Section>
 
-        <Section title="Free, and no payment step">
+        <Section title="Free — Eateryo charges cafés nothing">
           <p>
-            Nothing in the product charges you: there is no checkout, no card entry, no plan, and
-            nothing to cancel. We will tell existing users before the free period ends and before
-            any paid option is introduced. The free period has a usage allowance for AI extractions
-            so that the service stays available to everyone; the app shows your allowance and the
-            exact message you will see when it is used up.
+            Eateryo charges cafés nothing: there is no subscription, no plan, and nothing to cancel.
+            We will tell existing users before the free period ends and before any paid option for
+            Eateryo is introduced. The free period has a usage allowance for AI extractions so that
+            the service stays available to everyone; the app shows your allowance and the exact
+            message you will see when it is used up.
+          </p>
+          <p>
+            {publicOffered
+              ? "Card payments are separate from the free launch promotion: when a café turns them on, diners pay the café through the café's own Stripe account, and Eateryo never holds the money."
+              : "Diners pay the café at the counter. No online card payments are offered in this environment."}
           </p>
         </Section>
 
@@ -62,9 +69,10 @@ export default function TermsPage() {
           <p>
             A table order is a request your staff can accept, serve, or cancel. {SITE_NAME} itself
             charges nothing and takes no commission, and is not part of the contract between you and
-            your guest. When you turn on card payment, the guest pays you through Stripe on your own
-            Stripe account — the money never passes through us, and refunds are handled by you in
-            your Stripe dashboard.
+            your guest.{" "}
+            {publicOffered
+              ? "When you turn on card payment, the guest pays you through Stripe on your own Stripe account — the money never passes through us, and refunds are handled by you in your Stripe dashboard."
+              : "Diners pay you at the counter; no online card payments are offered in this environment."}
           </p>
         </Section>
 

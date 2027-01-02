@@ -37,16 +37,22 @@ describe("fetchFeatureFlags", () => {
     });
   });
 
-  it("drops unknown preview names and ignores unknown flag keys", async () => {
+  it("drops unknown and server-only preview names and ignores unknown flag keys", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(
       jsonResponse({
-        flags: { assistant: true, assistantProposals: true, someoneElsesFlag: true },
-        preview: ["assistantProposals", "not-a-flag"],
+        flags: {
+          assistant: true,
+          assistantProposals: true,
+          payments: true,
+          someoneElsesFlag: true,
+        },
+        preview: ["assistantProposals", "payments", "not-a-flag"],
       })
     );
 
     const snapshot = await fetchFeatureFlags(fetchImpl);
     expect(snapshot.flags).toEqual({ assistant: true, assistantProposals: true });
+    expect("payments" in snapshot.flags).toBe(false);
     expect(snapshot.preview).toEqual(["assistantProposals"]);
   });
 

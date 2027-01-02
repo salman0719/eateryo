@@ -24,10 +24,26 @@ export interface AssistantContextMenu {
   title: string;
 }
 
+export type AssistantPaymentAvailability = "off" | "setup_not_ready" | "ready";
+
 export interface AssistantContextRestaurant {
   name: string;
   role: "owner" | "staff";
   menus: AssistantContextMenu[];
+  payments: AssistantPaymentAvailability;
+}
+
+/** One factual line per café state so the model never guesses the gate. */
+export function describePaymentAvailability(payments: AssistantPaymentAvailability): string {
+  switch (payments) {
+    case "ready":
+      return "on for this café (Settings → Ordering → Card payments; refunds in the café's Stripe dashboard)";
+    case "setup_not_ready":
+      return "setup available in Settings → Ordering → Card payments, not taking cards yet (diners pay at the counter)";
+    case "off":
+    default:
+      return "off — not offered for this café in this environment (diners pay at the counter)";
+  }
 }
 
 /** Keep the context small: prompt tokens are cheap, but not free. */
@@ -71,8 +87,10 @@ export function buildAccountContext(restaurants: readonly AssistantContextRestau
       .slice(0, Math.max(0, menuBudget))
       .map((menu) => sanitizeDelimitedText(menu.title, 120));
     menuBudget -= menus.length;
+    const menusLine =
+      menus.length === 0 ? "no menus" : `menus: ${menus.map((title) => `"${title}"`).join(", ")}`;
     lines.push(
-      `- ${name} (${restaurant.role}) — ${menus.length === 0 ? "no menus" : `menus: ${menus.map((title) => `"${title}"`).join(", ")}`}`
+      `- ${name} (${restaurant.role}) — ${menusLine}; card payments: ${describePaymentAvailability(restaurant.payments)}`
     );
     if (menuBudget <= 0) break;
   }
@@ -154,7 +172,7 @@ export const PROPOSAL_RULES = `You can also propose menu edits for the owner to 
 - Always call ${PROPOSAL_TOOL_NAME} exactly once and put the whole answer in its arguments.
 - outcome "propose" only when the request maps exactly onto: add_item, update_item, set_item_availability, add_category, rename_category, move_item.
 - outcome "clarify" when a required fact is missing or ambiguous — most often the price of a new item. Never guess a price, description, dietary label or id.
-- outcome "refuse" for anything else: deletes, promotions, publishing, payments, variants, restaurant hours, team or account changes.
+- outcome "refuse" for anything else: deletes, promotions, publishing, payments or card payment settings, variants, restaurant hours, team or account changes.
 - add_item requires a real categoryId and a price the owner stated. To add an item to a category created earlier in this same proposal, use that category's name as categoryId.
 - Use item and category ids exactly as they appear in <menu-data>; never invent one.
 - At most ${ASSISTANT_MAX_OPERATIONS} operations in one proposal. Do not duplicate an operation.

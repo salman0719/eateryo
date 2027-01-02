@@ -739,6 +739,15 @@ export function MenuEditor({
   // Add pages: photograph more of the same menu later and merge the new
   // extraction in. Repeats are flagged by the duplicate review, never
   // deleted or merged away.
+  //
+  // ⚠️ DISABLED — DO NOT ENABLE FOR CUSTOMERS YET.
+  // This feature is HIGHLY INCONVENIENT in its current form: it silently
+  // extracts the new pages and merges the items straight into the live draft
+  // with no review step before the change lands. It needs a lot of rework
+  // (a review/confirm flow for extracted items, clear visibility of what
+  // changed, and a safe undo) before it can be pushed to customers. The UI
+  // entry point is hidden behind this flag; the code is kept for that rework.
+  const ADD_PAGES_ENABLED = false;
   type AddPagesState =
     | { status: "idle" }
     | { status: "working" }
@@ -1490,7 +1499,7 @@ export function MenuEditor({
                     )}
                   </p>
                 ))}
-              {(imageUrl || canManage) && (
+              {(imageUrl || (canManage && ADD_PAGES_ENABLED)) && (
                 <div className="mt-3">
                   {imageUrl && (
                     <p className="mb-1 text-xs font-medium text-ink-500">Source image</p>
@@ -1504,7 +1513,7 @@ export function MenuEditor({
                         className="max-h-28 w-auto self-center rounded-lg border border-line-200 object-contain"
                       />
                     )}
-                    {canManage && (
+                    {canManage && ADD_PAGES_ENABLED && (
                       <label
                         className={`flex min-w-36 flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg border border-dashed border-line-300 bg-surface-50 px-4 py-2 text-center transition-colors hover:border-accent-700 hover:bg-accent-50 focus-within:border-accent-700 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent-700 ${addPages.status === "working" ? "pointer-events-none opacity-60" : ""}`}
                       >

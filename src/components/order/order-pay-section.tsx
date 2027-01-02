@@ -16,6 +16,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fetchOrderPayment, startCheckout, type OrderPaymentRead } from "@/features/orders/client";
+import { CARD_PAYMENT_PAUSED_COPY } from "@/features/payments/resolver";
 import { SyncError } from "@/features/menus/sync";
 
 interface OrderPaySectionProps {
@@ -251,6 +252,16 @@ export function OrderPaySection({
       <div className="mx-auto mt-5 max-w-md rounded-2xl border border-line-200 bg-surface-100 p-5 text-left">
         <p className="text-sm font-semibold text-ink-900">This payment link has expired.</p>
         <p className="mt-1 text-sm text-ink-600">{read.checkout.copy}</p>
+      </div>
+    );
+  }
+
+  // Existing card order while the launch gate is closed: keep the stored
+  // state and show paused copy — never a new Pay button.
+  if (read.checkout.reason === "gate_closed") {
+    return (
+      <div className="mx-auto mt-5 max-w-md rounded-2xl border border-warning-200 bg-warning-50 p-5 text-left">
+        <p className="text-sm leading-5 text-warning-900">{CARD_PAYMENT_PAUSED_COPY}</p>
       </div>
     );
   }

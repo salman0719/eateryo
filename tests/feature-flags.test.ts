@@ -67,6 +67,14 @@ describe("parseFeatureFlagConfig", () => {
       })
     ).toEqual({ assistantProposals: { enabled: true } });
   });
+
+  it("parses the server-only payments rollout block", () => {
+    expect(
+      parseFeatureFlagConfig('{"payments":{"emails":["Pilot@Cafe.Test"],"userIds":["owner-1"]}}')
+    ).toEqual({
+      payments: { emails: ["pilot@cafe.test"], userIds: ["owner-1"] },
+    });
+  });
 });
 
 describe("evaluateFeatureFlags", () => {
@@ -178,16 +186,63 @@ describe("evaluateFeatureFlags", () => {
     );
     expect(flags.assistant).toBe(true);
   });
+
+  it("evaluates payments from enabled, allowlists and disabled only", () => {
+    expect(
+      evaluateFeatureFlags({ userId: "user-1" }, { payments: { enabled: true } }).payments
+    ).toBe(true);
+    expect(
+      evaluateFeatureFlags(
+        { userId: "user-1", email: "owner@cafe.test" },
+        { payments: { emails: ["owner@cafe.test"] } }
+      ).payments
+    ).toBe(true);
+    expect(
+      evaluateFeatureFlags(
+        { userId: "user-1", email: "owner@cafe.test" },
+        {
+          payments: {
+            enabled: true,
+            disabled: true,
+            emails: ["owner@cafe.test"],
+            userIds: ["user-1"],
+          },
+        }
+      ).payments
+    ).toBe(false);
+    expect(evaluateFeatureFlags({ userId: "user-1" }, {}).payments).toBe(false);
+  });
+
+  it("never lets a preview open the server-only payments flag", () => {
+    const flags = evaluateFeatureFlags(
+      { userId: "user-1", previewKeys: ["payments"] },
+      { payments: { preview: true } }
+    );
+    expect(flags.payments).toBe(false);
+    expect(flags.assistant).toBe(false);
+  });
 });
 
 describe("feature preview keys", () => {
-  it("parses, dedupes and drops unknown keys", () => {
-    expect(parseFeaturePreviewKeys("assistant, assistantProposals,nope,assistant,, ")).toEqual([
-      "assistant",
-      "assistantProposals",
-    ]);
+  it("parses, dedupes and drops unknown and server-only keys", () => {
+    expect(
+      parseFeaturePreviewKeys("assistant, assistantProposals,payments,nope,assistant,, ")
+    ).toEqual(["assistant", "assistantProposals"]);
+    expect(parseFeaturePreviewKeys("payments")).toEqual([]);
     expect(parseFeaturePreviewKeys("")).toEqual([]);
     expect(parseFeaturePreviewKeys(null)).toEqual([]);
+  });
+
+  it("drops a payments preview from the query, header and cookie", () => {
+    expect(mergeFeaturePreviewKeys(null, "payments")).toEqual({ keys: [], clear: false });
+    const headers = new Headers({ [FEATURE_PREVIEW_HEADER]: "payments" });
+    expect(previewKeysFromRequest(new Request("http://test.local", { headers }))).toEqual([]);
+    const cookieHeaders = new Headers({
+      cookie: `${FEATURE_PREVIEW_COOKIE}=payments`,
+    });
+    expect(
+      previewKeysFromRequest(new Request("http://test.local", { headers: cookieHeaders }))
+    ).toEqual([]);
   });
 
   it("merges the cookie with the current link and can clear it", () => {

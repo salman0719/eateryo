@@ -37,7 +37,21 @@ const accountSchema = z.object({
 
 export type PaymentsAccount = z.infer<typeof accountSchema>;
 
-const statusEnvelope = z.object({ account: accountSchema.nullable() });
+const paymentGateSchema = z.object({
+  setupOffered: z.boolean(),
+  cardsAvailable: z.boolean(),
+  publicOffered: z.boolean(),
+  reason: z.string().min(1),
+});
+
+export type PaymentsAvailability = z.infer<typeof paymentGateSchema>;
+
+const statusEnvelope = z.object({
+  account: accountSchema.nullable(),
+  availability: paymentGateSchema,
+});
+const availabilityEnvelope = z.object({ availability: paymentGateSchema });
+const accountEnvelope = z.object({ account: accountSchema.nullable() });
 const linkEnvelope = z.object({ url: z.string().url(), expiresAt: z.number().nullable() });
 const modeEnvelope = z.object({ account: accountSchema });
 
@@ -45,6 +59,12 @@ function errorCode(payload: unknown): string | null {
   if (typeof payload !== "object" || payload === null) return null;
   const error = (payload as { error?: { code?: unknown } }).error;
   return typeof error?.code === "string" ? error.code : null;
+}
+
+function errorMessage(payload: unknown, fallback: string): string {
+  if (typeof payload !== "object" || payload === null) return fallback;
+  const error = (payload as { error?: { message?: unknown } }).error;
+  return typeof error?.message === "string" && error.message.length > 0 ? error.message : fallback;
 }
 
 async function readEnvelope<T>(
@@ -62,7 +82,12 @@ async function readEnvelope<T>(
     const code = errorCode(payload);
     if (response.status === 401) throw new SyncError("unauthorized", "Sign in to continue.");
     if (response.status === 403)
-      throw new SyncError("forbidden", "Only an owner can change card payments.");
+      throw new SyncError(
+        "forbidden",
+        code === "feature_disabled"
+          ? errorMessage(payload, "Card payments are not available for this café right now.")
+          : "Only an owner can change card payments."
+      );
     if (response.status === 404)
       throw new SyncError("not_found", "That restaurant does not exist.");
     if (response.status === 503)
@@ -98,6 +123,17 @@ export async function fetchPaymentsStatus(restaurantId: string): Promise<Payment
   return data.account;
 }
 
+/** Safe gate decision for the café; Settings fails closed when this read fails. */
+export async function fetchPaymentsAvailability(
+  restaurantId: string
+): Promise<PaymentsAvailability> {
+  const response = await fetch(`/api/restaurants/${restaurantId}/payments`, {
+    credentials: "same-origin",
+  });
+  const data = await readEnvelope(response, availabilityEnvelope, "Could not load card payments.");
+  return data.availability;
+}
+
 /** Start (or resume) onboarding; returns the Stripe URL to send the owner to. */
 export async function startPaymentsConnect(
   restaurantId: string
@@ -127,7 +163,7 @@ export async function checkPaymentsNow(restaurantId: string): Promise<PaymentsAc
   const data = await post(
     `/api/restaurants/${restaurantId}/payments/check`,
     {},
-    statusEnvelope,
+    accountEnvelope,
     "Could not check with Stripe. Try again."
   );
   return data.account;
@@ -153,7 +189,7 @@ export async function disableOnlinePayments(restaurantId: string): Promise<Payme
   const data = await post(
     `/api/restaurants/${restaurantId}/payments/disable`,
     {},
-    statusEnvelope,
+    accountEnvelope,
     "Could not turn card payment off."
   );
   return data.account;

@@ -25,6 +25,7 @@ import { getRestaurantBySlug } from "@/features/tables/repo";
 import { menuDocumentSchema, type MenuDocument, type MenuItem } from "@/features/menu/schema";
 
 import { getPaymentAccount } from "@/features/payments/accounts";
+import { getCafePaymentGate } from "@/features/payments/availability";
 import { resolveCheckout, type PaymentMode } from "@/features/payments/resolver";
 import {
   normalizePickupContact,
@@ -499,6 +500,10 @@ async function onlinePaymentIntent(
   modeOverride?: PaymentMode
 ): Promise<boolean> {
   try {
+    // The launch gate comes first. A closed gate, failed lookup or missing
+    // owner rollout returns a plain counter ticket before account readiness.
+    const gate = await getCafePaymentGate(db, restaurantId);
+    if (!gate.cardsAvailable) return false;
     const account = await getPaymentAccount(db, restaurantId);
     // Pickup names its own intent (`online` when the owner prefers cards),
     // but the global card switch still wins: `Turn off` keeps an active
@@ -519,6 +524,7 @@ async function onlinePaymentIntent(
           }
         : null,
       order: { currency, totalCents },
+      gateOpen: gate.cardsAvailable,
     });
     return decision.mode === "online";
   } catch {

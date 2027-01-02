@@ -136,4 +136,32 @@ describe("GET /api/features", () => {
     const payload = await (await GET(request())).json();
     expect(payload.flags).toEqual({ assistant: false, assistantProposals: false });
   });
+
+  it("omits the server-only payments flag even when it is released", async () => {
+    holder.user = { id: "user-1", email: "owner@cafe.test" };
+    process.env.FEATURE_FLAGS = JSON.stringify({ payments: { enabled: true } });
+
+    const payload = await (await GET(request())).json();
+    expect(payload.flags).toEqual({ assistant: false, assistantProposals: false });
+    expect("payments" in payload.flags).toBe(false);
+  });
+
+  it("drops payments from a preview header and cookie while keeping a real preview", async () => {
+    holder.user = { id: "user-1", email: "owner@cafe.test" };
+    process.env.FEATURE_FLAGS = JSON.stringify({
+      assistantProposals: { preview: true },
+      payments: { preview: true },
+    });
+
+    const payload = await (
+      await GET(
+        request({
+          "x-eateryo-ff-preview": "assistantProposals,payments",
+          cookie: "eateryo_ff_preview=payments",
+        })
+      )
+    ).json();
+    expect(payload.flags).toEqual({ assistant: true, assistantProposals: true });
+    expect(payload.preview).toEqual(["assistantProposals"]);
+  });
 });

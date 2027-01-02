@@ -5,6 +5,82 @@ Direct charges on the café's own Stripe account (`Stripe-Account: acct_…`,
 the **connected account**, never the platform. Sandbox first: nothing below
 touches a live key until the preview matrix is green.
 
+## Launch gate and rollout
+
+Card payments sit behind three server-side layers
+(`src/features/payments/availability.ts`). All three must pass, and the café's
+own Stripe account must also be ready (connected, active, charges enabled,
+online mode, supported currency), before a diner can pay by card.
+
+1. **Deployment switch** — `STRIPE_PAYMENTS_ENABLED`. Only `1`, `true` or
+   `yes` (trimmed, case-insensitive) opens it. Unset or anything else means
+   off. Changing it needs a redeploy.
+2. **Provider key** — `STRIPE_SECRET_KEY`. Preview/local deployments accept
+   only `sk_test_…` or `rk_test_…`; production accepts only `sk_live_…` or
+   `rk_live_…`. A missing, unrecognised or wrong-environment key fails closed
+   (`key_missing`, `key_unrecognized`, `key_live_outside_production`,
+   `key_test_in_production`). Never put a live key in preview/local.
+3. **Rollout** — `FEATURE_FLAGS.payments` in server env. One JSON value:
+   - `{"payments":{"disabled":true}}` — emergency stop; wins over every other
+     field and blocks every café.
+   - `{"payments":{"enabled":true}}` — every café whose Stripe account is
+     ready.
+   - `{"payments":{"emails":["owner@cafe.test"]}}` or
+     `{"payments":{"userIds":["<better-auth-user-id>"]}}` — only cafés with
+     an allowlisted owner. Combine `emails` and `userIds` as needed.
+   - `{"payments":{}}` or key missing — no café; public copy stays closed.
+
+`?ff=payments` URL previews are ignored: the payments gate is never opened
+from a URL, only from these server values. Every owner and diner surface asks
+the same gate: `setupOffered` controls owner Stripe setup, `cardsAvailable`
+controls diner card payment, and `publicOffered` drives the copy on `/launch`,
+`/terms` and `/privacy`. `GET /api/restaurants/<id>/payments` returns the safe
+boolean decision for Settings; a failed read fails closed.
+
+## Gate-off drill
+
+Run this on a preview deployment before a production rollout, and again after
+any change to the gate:
+
+1. Deploy with `STRIPE_PAYMENTS_ENABLED` off (or remove the allowed owner /
+   set `{"payments":{"disabled":true}}`).
+2. Owner Settings → Ordering: no Card payments setup card renders; setup,
+   check, refresh and disable writes refuse with 403 `feature_disabled`.
+3. Pickup: the diner sees only `Pay at pickup — cash or card at the counter.`
+   with no online card choice or Stripe wording. A saved online preference
+   falls back to counter without an error.
+4. Place a counter table order and a counter pickup order: receipts have no
+   payment box. A previously saved awaiting card order stays in the awaiting
+   pill with paused copy, and its receipt has no Pay button. Staff "Check
+   payment" still settles it, and webhooks still mark it paid.
+5. Public pages: `/launch` and `/terms` say diners pay at the counter and no
+   online card payments are offered in this environment. `/privacy` hides the
+   Stripe sections only when no Stripe account or card order history exists.
+6. Assistant: the account context says `card payments: off` and it refuses to
+   change payment settings.
+7. Clear any `?ff=payments` attempt: the gate stays closed.
+8. Restore the switch, key and rollout and redeploy; Settings shows setup
+   again and existing account rows are reused without re-onboarding.
+
+## Emergency stop and rollback
+
+- **Deployment-wide stop:** set `FEATURE_FLAGS` with
+  `{"payments":{"disabled":true}}` (keep any other flags in the same JSON
+  object) and redeploy, or set `STRIPE_PAYMENTS_ENABLED=false`. `disabled`
+  wins over `enabled` and allowlists. The change takes effect on the new
+  deployment only, so redeploy; it is not instant on the running build.
+- **One café:** remove its owner email/user id from
+  `FEATURE_FLAGS.payments`, have the owner turn cards off in Settings →
+  Ordering → Card payments, or restrict the connected account in Stripe (see
+  the next section).
+- **Do not roll back by deleting data.** Stopping the gate deletes no rows,
+  cancels no awaiting orders, makes no refunds and does not disconnect Stripe.
+  Keep `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` configured while the
+  gate is off: webhooks, staff Check payment and refunds must keep reconciling
+  existing orders. Never remove `restaurant_payment_account`, order payment
+  references or `stripe_event` rows; audit and reconciliation depend on them.
+- Re-enable by restoring the switch, key and rollout and redeploying.
+
 ## Read a stuck payment
 
 1. Read the order row: `status`, `payment_status`, `payment_provider`,
@@ -62,7 +138,9 @@ http://localhost:3100/api/stripe/webhook …`; each restart mints a new
 
 ## Restrict an account in an emergency
 
-Pause or restrict the café's connected account in the Stripe dashboard.
+For an app-level stop that hides all payment surfaces, use the emergency stop
+above. To pause or restrict one café's connected account in the Stripe
+dashboard:
 The resolver fail-closes: every pay button hides, diners get pay-at-counter
 copy, and paid history still reads paid. The board keeps working — a payment
 problem never blocks the kitchen. Un-restrict and press "Check again" to

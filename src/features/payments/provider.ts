@@ -57,7 +57,7 @@ export function stripeSecretFor(env: {
 } {
   const secret = env.STRIPE_SECRET_KEY?.trim() || null;
   if (!secret) return { secret: null, error: "missing" };
-  const isLive = secret.startsWith("sk_live_");
+  const isLive = secret.startsWith("sk_live_") || secret.startsWith("rk_live_");
   const isTest = secret.startsWith("sk_test_") || secret.startsWith("rk_test_");
   if (!isLive && !isTest) return { secret: null, error: "unrecognized" };
   const isProduction = (env.VERCEL_ENV ?? env.NODE_ENV) === "production";

@@ -18,6 +18,7 @@ import { useEffect, useState } from "react";
 
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
 import { fetchTrackedOrder, type PlacedOrder } from "@/features/orders/client";
+import type { Order } from "@/features/orders/schema";
 import { dinerRelativeHref } from "@/features/orders/table-links";
 import type { PickupContact } from "@/features/pickup/details";
 
@@ -50,6 +51,13 @@ export interface TableLandingProps {
   pickupPayment: "online" | "counter" | "choice";
   /** False when the café cannot take a card, so the copy never promises one. */
   pickupCardReady: boolean;
+  /**
+   * False when the café is outside the launch gate: pickup shows one counter
+   * sentence with no online choice or Stripe wording.
+   */
+  pickupSetupOffered: boolean;
+  /** Server gate: whether a card can be paid right now; paused receipt copy uses it. */
+  cardsAvailable: boolean;
   pickupMode: "pickup" | null;
   /**
    * The reloadable order token from `?track=`, read server-side so the
@@ -88,6 +96,8 @@ export function TableLandingBody({
   pickupEstimate,
   pickupPayment,
   pickupCardReady,
+  pickupSetupOffered,
+  cardsAvailable,
   pickupMode,
   resumeToken,
   returnPay,
@@ -187,21 +197,22 @@ export function TableLandingBody({
       <OrderReceived
         order={placed.order}
         restaurantName={restaurantName}
-        footnote={
-          isPickup
-            ? pickupReceiptNote(placed.order.pickupEmailSet ?? false)
-            : needsCard
-              ? "Complete payment below — the kitchen starts your order once payment goes through."
-              : "The kitchen sees this on their board right away. The total is confirmed when your order is prepared."
-        }
+        footnote={orderReceiptFootnote({
+          needsCard,
+          isPickup,
+          hasEmail: placed.order.pickupEmailSet ?? false,
+          cardsAvailable,
+        })}
         onOrderAgain={handleOrderAgain}
       >
-        <OrderPaySection
-          orderId={placed.order.id}
-          trackingToken={placed.tracking?.token ?? null}
-          returnPay={returnPay}
-          sessionId={returnSessionId}
-        />
+        {shouldRenderPaymentBox(placed.order) && (
+          <OrderPaySection
+            orderId={placed.order.id}
+            trackingToken={placed.tracking?.token ?? null}
+            returnPay={returnPay}
+            sessionId={returnSessionId}
+          />
+        )}
         <OrderTracker
           orderId={placed.order.id}
           token={placed.tracking?.token ?? null}
@@ -254,6 +265,7 @@ export function TableLandingBody({
           restaurantName={restaurantName}
           estimate={pickupEstimate}
           payment={pickupPayment}
+          setupOffered={pickupSetupOffered}
           cardReady={pickupCardReady}
           onContinue={(contact, payOnline) => setPickupContact({ contact, payOnline })}
         />
@@ -322,6 +334,7 @@ export function TableLandingBody({
             restaurantName={restaurantName}
             estimate={pickupEstimate}
             payment={pickupPayment}
+            setupOffered={pickupSetupOffered}
             cardReady={pickupCardReady}
             initialContact={pickupContact.contact}
             initialPayOnline={pickupContact.payOnline}
@@ -371,4 +384,35 @@ export function pickupReceiptNote(hasEmail: boolean): string {
   return hasEmail
     ? "Collect at the counter. We'll email you when it's ready — keep this ticket open too."
     : "Collect at the counter. Watch the counter and staff will hand it over.";
+}
+
+/**
+ * Plain counter tickets have no payment box. A card ticket — or any stored
+ * card state — keeps it so paid, refunded and paused states stay visible.
+ */
+export function shouldRenderPaymentBox(
+  order: Pick<Order, "paymentProvider" | "paymentStatus">
+): boolean {
+  if (order.paymentProvider === "stripe") return true;
+  return (
+    order.paymentStatus !== null &&
+    order.paymentStatus !== undefined &&
+    order.paymentStatus !== "unpaid"
+  );
+}
+
+/** Receipt footnote; a paused card order never promises payment below. */
+export function orderReceiptFootnote(input: {
+  needsCard: boolean;
+  isPickup: boolean;
+  hasEmail: boolean;
+  cardsAvailable: boolean;
+}): string {
+  if (input.isPickup) return pickupReceiptNote(input.hasEmail);
+  if (input.needsCard) {
+    return input.cardsAvailable
+      ? "Complete payment below — the kitchen starts your order once payment goes through."
+      : "Card payment for this order is paused — ask staff to check it before paying again.";
+  }
+  return "The kitchen sees this on their board right away. The total is confirmed when your order is prepared.";
 }

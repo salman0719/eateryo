@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { menuDocumentSchema, type MenuDocument } from "@/features/menu/schema";
 import { createMenuForUser } from "@/features/menus/repo";
@@ -16,6 +16,7 @@ import { publishMenuForUser } from "@/features/publishing/repo";
 import { createRestaurant } from "@/features/tenancy/repo";
 import { setMenuAvailabilityForUser, setRestaurantSlugForUser } from "@/features/tables/repo";
 import { order as orderTable, publishedMenu, restaurantPaymentAccount } from "@/lib/db/schema";
+import { installOpenPaymentGateEnv } from "./helpers/payments-gate";
 import { createTestDb, seedUser, type TestDb } from "./helpers/pg-test-db";
 
 /**
@@ -81,10 +82,21 @@ describe("pickup orders", () => {
   let menuId: string;
   let menuSlug: string;
 
+  let restorePaymentGate: (() => void) | null = null;
+
   beforeAll(async () => {
     db = (await createTestDb()).db;
     owner = await seedUser(db, "pickup-orders-owner@cafe.test", "Owner");
   }, 60_000);
+
+  beforeEach(() => {
+    restorePaymentGate = installOpenPaymentGateEnv();
+  });
+
+  afterEach(() => {
+    restorePaymentGate?.();
+    restorePaymentGate = null;
+  });
 
   async function setUp(
     options: {
@@ -379,5 +391,25 @@ describe("pickup orders", () => {
     // must show at the counter rather than wait for a payment nobody can
     // make.
     expect(placed.paymentProvider ?? null).toBeNull();
+  });
+
+  it("writes no card intent for pickup or table orders while the gate is closed", async () => {
+    await setUp({ currency: "AUD", cardAccount: true, payment: "choice" });
+    process.env.STRIPE_PAYMENTS_ENABLED = "false";
+
+    const pickup = await placePickupOrder(db, {
+      restaurantSlug,
+      contact: { name: "Pat Lee", phone: "0400 111 222", email: null },
+      payOnline: true,
+      lines: [line()],
+    });
+    expect(pickup.paymentProvider ?? null).toBeNull();
+
+    const table = await placeTableOrder(db, {
+      restaurantSlug,
+      tableLabel: "3",
+      lines: [line()],
+    });
+    expect(table.paymentProvider ?? null).toBeNull();
   });
 });

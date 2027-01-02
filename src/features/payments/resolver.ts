@@ -19,6 +19,7 @@ export type PaymentMode = "online" | "at_venue";
 
 export type PayReason =
   | "ready"
+  | "gate_closed"
   | "no_provider"
   | "not_connected"
   | "provider_pending"
@@ -65,9 +66,14 @@ export function resolveCheckout(input: {
   mode: PaymentMode;
   account: CheckoutAccount | null;
   order: CheckoutOrder;
+  /** Set by callers after the server gate is evaluated; omitted keeps today's checks. */
+  gateOpen?: boolean;
 }): CheckoutDecision {
-  const { mode, account, order } = input;
+  const { mode, account, order, gateOpen = true } = input;
 
+  if (!gateOpen) {
+    return { mode: "at_venue", reason: "gate_closed" };
+  }
   if (!account) {
     return { mode: "at_venue", reason: "no_provider" };
   }
@@ -132,11 +138,17 @@ export function isOnlineCardReady(account: CardReadyAccount | null): boolean {
   return isCardReady(account);
 }
 
+/** Receipt copy for an existing pending card payment while the launch gate is closed. */
+export const CARD_PAYMENT_PAUSED_COPY =
+  "Payment pending — card payment is paused right now. Ask staff to check this order before paying again. If no payment went through, pay at the counter — cash, EFTPOS or on collection.";
+
 /** Diner-facing sentence for a forced counter fallback. */
 export function fallbackCopy(reason: PayReason): string {
   switch (reason) {
     case "ready":
       return "Pay by card now.";
+    case "gate_closed":
+      return CARD_PAYMENT_PAUSED_COPY;
     case "no_provider":
     case "not_connected":
       return "Pay at the counter — cash, EFTPOS or on collection.";

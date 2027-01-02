@@ -1,10 +1,11 @@
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq, isNotNull, ne, or } from "drizzle-orm";
 
 import type { TenancyDb } from "@/features/tenancy/repo";
 import { can, getMembershipAccess } from "@/features/tenancy/policy";
 import {
   menu as menuTable,
   menuRevision as menuRevisionTable,
+  order as orderTable,
   publishedMenu as publishedMenuTable,
   restaurantPaymentAccount,
 } from "@/lib/db/schema";
@@ -26,6 +27,26 @@ export async function getPaymentAccount(
     .where(eq(restaurantPaymentAccount.restaurantId, restaurantId))
     .limit(1);
   return rows[0] ?? null;
+}
+
+/**
+ * Cheap privacy check: has any Stripe account row or card payment state ever
+ * been stored? `/privacy` uses it to keep processor disclosures when the gate
+ * is off but account or order payment history still exists. The caller treats
+ * a lookup failure as history present, never as proof there is none.
+ */
+export async function hasAnyPaymentHistory(db: TenancyDb): Promise<boolean> {
+  const accounts = await db
+    .select({ id: restaurantPaymentAccount.id })
+    .from(restaurantPaymentAccount)
+    .limit(1);
+  if (accounts.length > 0) return true;
+  const orders = await db
+    .select({ id: orderTable.id })
+    .from(orderTable)
+    .where(or(ne(orderTable.paymentStatus, "unpaid"), isNotNull(orderTable.paymentProvider)))
+    .limit(1);
+  return orders.length > 0;
 }
 
 /** Member-scoped read: any member may see the status; outsiders get null. */

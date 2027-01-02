@@ -6,11 +6,16 @@ import {
   getPaymentAccountForMember,
   setPaymentModeForOwner,
 } from "@/features/payments/accounts";
+import {
+  getCafePaymentGate,
+  PAYMENTS_FEATURE_DISABLED_MESSAGE,
+} from "@/features/payments/availability";
 import { getRestaurantForUser } from "@/features/tenancy/repo";
 import { AccountStateError, assertAccountActive } from "@/lib/auth/account-state";
 import { getSessionUserId } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { rejectCrossOrigin } from "@/lib/http/origin";
+import { logEvent, requestIdFrom } from "@/lib/observability/log";
 
 /**
  * GET  /api/restaurants/[restaurantId]/payments — status any member may read.
@@ -90,14 +95,21 @@ export async function GET(request: Request, { params }: RouteParams) {
   const { restaurantId } = await params;
 
   try {
-    const account = await getPaymentAccountForMember(getDb(), userId, restaurantId);
-    if (account === null) {
-      const member = await getRestaurantForUser(getDb(), userId, restaurantId);
-      if (!member) return errorResponse("not_found", "That restaurant does not exist.", 404);
-      return noStore(NextResponse.json({ account: null }));
+    const db = getDb();
+    const member = await getRestaurantForUser(db, userId, restaurantId);
+    if (!member) return errorResponse("not_found", "That restaurant does not exist.", 404);
+    const gate = await getCafePaymentGate(db, restaurantId);
+    if (!gate.setupOffered) {
+      return noStore(NextResponse.json({ account: null, availability: gate }));
     }
-    const currencyWarnings = await getLiveMenuCurrencyWarnings(getDb(), userId, restaurantId);
-    return noStore(NextResponse.json({ account: serialize(account, currencyWarnings) }));
+    const account = await getPaymentAccountForMember(db, userId, restaurantId);
+    if (account === null) {
+      return noStore(NextResponse.json({ account: null, availability: gate }));
+    }
+    const currencyWarnings = await getLiveMenuCurrencyWarnings(db, userId, restaurantId);
+    return noStore(
+      NextResponse.json({ account: serialize(account, currencyWarnings), availability: gate })
+    );
   } catch {
     return errorResponse("server_db_unavailable", "Could not load card payments.", 503);
   }
@@ -107,6 +119,7 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   const crossOrigin = rejectCrossOrigin(request);
   if (crossOrigin) return crossOrigin;
 
+  const requestId = requestIdFrom(request);
   const userId = await requireUser();
   if (userId instanceof NextResponse) return userId;
   const { restaurantId } = await params;
@@ -123,10 +136,26 @@ export async function PATCH(request: Request, { params }: RouteParams) {
   }
 
   try {
-    await assertAccountActive(getDb(), userId);
+    const db = getDb();
+    await assertAccountActive(db, userId);
+    const member = await getRestaurantForUser(db, userId, restaurantId);
+    if (!member) return errorResponse("not_found", "That restaurant does not exist.", 404);
+    if (member.role !== "owner") {
+      return errorResponse("forbidden", "Only an owner can change card payments.", 403);
+    }
+    const gate = await getCafePaymentGate(db, restaurantId);
+    if (!gate.setupOffered) {
+      logEvent("info", "payments.gate_refused", {
+        requestId,
+        restaurantId,
+        route: "owner.payment_mode",
+        reason: gate.reason,
+      });
+      return errorResponse("feature_disabled", PAYMENTS_FEATURE_DISABLED_MESSAGE, 403);
+    }
     // Online needs a real connection; the counter is always allowed.
     if (parsed.data.mode === "online") {
-      const current = await getPaymentAccountForMember(getDb(), userId, restaurantId);
+      const current = await getPaymentAccountForMember(db, userId, restaurantId);
       if (!current) {
         return refusalResponse(
           userId,
@@ -142,11 +171,11 @@ export async function PATCH(request: Request, { params }: RouteParams) {
         );
       }
     }
-    const updated = await setPaymentModeForOwner(getDb(), userId, restaurantId, parsed.data.mode);
+    const updated = await setPaymentModeForOwner(db, userId, restaurantId, parsed.data.mode);
     if (!updated) {
       return refusalResponse(userId, restaurantId, "Only an owner can change card payments.");
     }
-    const currencyWarnings = await getLiveMenuCurrencyWarnings(getDb(), userId, restaurantId);
+    const currencyWarnings = await getLiveMenuCurrencyWarnings(db, userId, restaurantId);
     return noStore(NextResponse.json({ account: serialize(updated, currencyWarnings) }));
   } catch (error) {
     if (error instanceof AccountStateError)

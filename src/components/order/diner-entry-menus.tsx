@@ -2,8 +2,7 @@ import { connection } from "next/server";
 
 import type { BrandAssetImage } from "@/features/brand-assets/schema";
 import type { PickupPayment } from "@/lib/db/schema";
-import { getPaymentAccount } from "@/features/payments/accounts";
-import { isOnlineCardReady } from "@/features/payments/resolver";
+import { getCafePaymentGate } from "@/features/payments/availability";
 import { formatTableLabel } from "@/features/orders/table-links";
 import { listLandingMenus } from "@/features/tables/repo";
 import { getDb } from "@/lib/db";
@@ -51,24 +50,11 @@ export async function DinerEntryMenus({
   // Menu windows are judged at now, like the entries above.
   await connection();
   const { menus, closedMenus } = await listLandingMenus(getDb(), restaurantId, new Date());
-  // Whether this café can take a card at all, so the pickup details step
-  // never promises one it cannot take. Only a pickup visit needs the read;
-  // the resolver still has the last word on amounts, unpriced lines and
-  // currencies when the order is actually placed.
-  const account =
-    pickupMode === "pickup" && pickupEnabled
-      ? await getPaymentAccount(getDb(), restaurantId)
-      : null;
-  const pickupCardReady = isOnlineCardReady(
-    account
-      ? {
-          mode: account.mode,
-          status: account.status,
-          chargesEnabled: account.chargesEnabled,
-          currency: account.defaultCurrency,
-        }
-      : null
-  );
+  // One server gate decides pickup card choices and the receipt state:
+  // setupOffered keeps card setup and its "not set up yet" hint, while
+  // cardsAvailable means a diner may actually pay by card right now.
+  const gate = await getCafePaymentGate(getDb(), restaurantId);
+  const pickupCardReady = gate.cardsAvailable;
 
   const frame = "rounded-2xl border border-line-200 bg-surface-base";
 
@@ -117,6 +103,8 @@ export async function DinerEntryMenus({
       pickupEstimate={pickupEstimate}
       pickupPayment={pickupPayment}
       pickupCardReady={pickupCardReady}
+      pickupSetupOffered={gate.setupOffered}
+      cardsAvailable={gate.cardsAvailable}
       pickupMode={pickupMode}
       dineInHref={dineInHref ?? null}
       resumeToken={resumeToken}

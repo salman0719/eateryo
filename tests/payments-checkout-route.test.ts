@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { POST as mintCheckout } from "@/app/api/orders/[orderId]/checkout/route";
 import { POST as placeOrderRoute } from "@/app/api/orders/route";
@@ -8,6 +8,7 @@ import { menuDocumentSchema, type MenuDocument } from "@/features/menu/schema";
 import { publishMenuForUser } from "@/features/publishing/repo";
 import { createRestaurant } from "@/features/tenancy/repo";
 import { restaurantPaymentAccount } from "@/lib/db/schema";
+import { installOpenPaymentGateEnv } from "./helpers/payments-gate";
 import type { TestDb } from "./helpers/pg-test-db";
 
 /**
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/features/payments/provider", () => ({
   getStripeSecret: () => "sk_test_checkout_origin",
+  stripeSecretFor: () => ({ secret: "sk_test_checkout_origin", error: null }),
   createCheckoutSession: mocks.createCheckoutSession,
   retrieveCheckoutSession: mocks.retrieveCheckoutSession,
 }));
@@ -114,7 +116,10 @@ function mintedUrls(): { successUrl: string; cancelUrl: string } {
   return input!;
 }
 
+let restorePaymentGate: (() => void) | null = null;
+
 beforeEach(async () => {
+  restorePaymentGate = installOpenPaymentGateEnv();
   const { createTestDb, seedUser } = await import("./helpers/pg-test-db");
   const { db } = await createTestDb();
   holder.db = db;
@@ -134,6 +139,11 @@ beforeEach(async () => {
     defaultCurrency: "AUD",
   });
 }, 60_000);
+
+afterEach(() => {
+  restorePaymentGate?.();
+  restorePaymentGate = null;
+});
 
 describe("POST /api/orders/[orderId]/checkout return URLs", () => {
   it("mints Stripe return URLs against the diner's Origin, not the machine URL", async () => {

@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
+import { hasAnyPaymentHistory } from "@/features/payments/accounts";
+import { evaluatePublicPaymentGate } from "@/features/payments/availability";
+import { getDb } from "@/lib/db";
 import { contactEmail, LEGAL_UPDATED, SITE_NAME } from "@/lib/site";
 
 export const metadata: Metadata = {
@@ -20,8 +24,24 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
-export default function PrivacyPage() {
+// Payment history and deployment flags are per request: never prerender
+// (Next 16 cacheComponents), like other pages that read the database.
+export const instant = false;
+
+export default async function PrivacyPage() {
+  await connection();
   const email = contactEmail();
+  // Stripe disclosures show whenever the deployment can offer card payments.
+  // With the gate off they still show if any Stripe account or card order
+  // history exists; a failed history check stays on the safe side.
+  let showCardPayments = evaluatePublicPaymentGate().publicOffered;
+  if (!showCardPayments) {
+    try {
+      showCardPayments = await hasAnyPaymentHistory(getDb());
+    } catch {
+      showCardPayments = true;
+    }
+  }
 
   return (
     <>
@@ -61,14 +81,18 @@ export default function PrivacyPage() {
             <li>
               <strong className="font-medium text-ink-800">Table orders:</strong> the table label,
               the items and prices at the time of ordering, an optional free-text note from the
-              diner, the status, and timestamps. For a café that takes cards, the order also records
-              the payment state and the café&apos;s Stripe references — never a card number.
+              diner, the status, and timestamps.
+              {showCardPayments
+                ? " For a café that takes cards, the order also records the payment state and the café's Stripe references — never a card number."
+                : ""}
             </li>
-            <li>
-              <strong className="font-medium text-ink-800">Card payment connection</strong> (only
-              when a café turns it on): the café&apos;s Stripe account reference and settings, so
-              the board knows where to send diners. No card data.
-            </li>
+            {showCardPayments && (
+              <li>
+                <strong className="font-medium text-ink-800">Card payment connection</strong> (only
+                when a café turns it on): the café&apos;s Stripe account reference and settings, so
+                the board knows where to send diners. No card data.
+              </li>
+            )}
             <li>
               <strong className="font-medium text-ink-800">Extraction usage:</strong> how many pages
               and tokens each AI extraction used, so we can see the cost and apply the free
@@ -98,12 +122,14 @@ export default function PrivacyPage() {
               <strong className="font-medium text-ink-800">Diner identities.</strong> No name, no
               email, no phone, no account, no device identifier.
             </li>
-            <li>
-              <strong className="font-medium text-ink-800">Card numbers.</strong> Even when a café
-              takes card payment, the diner pays on the café&apos;s own Stripe account: card details
-              go to Stripe, never to us. Payouts and refunds happen in the café&apos;s Stripe
-              dashboard. We never see, store, or hold the money.
-            </li>
+            {showCardPayments && (
+              <li>
+                <strong className="font-medium text-ink-800">Card numbers.</strong> Even when a café
+                takes card payment, the diner pays on the café&apos;s own Stripe account: card
+                details go to Stripe, never to us. Payouts and refunds happen in the café&apos;s
+                Stripe dashboard. We never see, store, or hold the money.
+              </li>
+            )}
             <li>
               <strong className="font-medium text-ink-800">Advertising profiles.</strong> There are
               no ad networks, no tracking pixels, and no analytics cookies.
@@ -124,9 +150,11 @@ export default function PrivacyPage() {
           <p>
             Hosting and request logs: Vercel. Database: Neon. Sign-in email delivery: Resend. Menu
             extraction: Google&apos;s Gemini API, which receives the menu image and prompt for that
-            request. Dish photo storage and delivery: UploadThing. Card payment processing: Stripe,
-            acting for the café on its own Stripe account — the diner&apos;s card details go to
-            Stripe, not to us. We do not sell data or share it for advertising.
+            request. Dish photo storage and delivery: UploadThing.
+            {showCardPayments
+              ? " Card payment processing: Stripe, acting for the café on its own Stripe account — the diner's card details go to Stripe, not to us."
+              : ""}{" "}
+            We do not sell data or share it for advertising.
           </p>
         </Section>
 

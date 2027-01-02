@@ -12,8 +12,10 @@
  * form refuses exactly what the order API would refuse, with the same
  * sentence. Nothing here is stored: the contact rides the one POST.
  *
- * Payment copy follows `cardReady` — the café's real account readiness,
- * computed server-side. The owner may prefer "pay online" before Stripe is
+ * Payment copy follows the server gate: `setupOffered` false hides every
+ * card choice and the "not set up yet" hint, leaving one counter sentence.
+ * `cardReady` is `cardsAvailable` — the café's real account readiness when
+ * setup is offered. The owner may prefer "pay online" before Stripe is
  * connected (that is the column's default), and the ticket then falls back
  * to the counter; the form must say so up front instead of promising a card.
  */
@@ -37,6 +39,8 @@ export interface PickupDetailsProps {
   estimate: string;
   /** The owner's payment preference; `choice` asks the diner here. */
   payment: "online" | "counter" | "choice";
+  /** False when the café is outside the launch gate; no card wording shows. */
+  setupOffered: boolean;
   /** False when the café has no active card account (or cannot take AUD). */
   cardReady: boolean;
   /**
@@ -80,6 +84,7 @@ export function PickupDetails({
   restaurantName,
   estimate,
   payment,
+  setupOffered,
   cardReady,
   initialContact = null,
   initialPayOnline = true,
@@ -97,7 +102,8 @@ export function PickupDetails({
   const frame = "rounded-2xl border border-line-200 bg-surface-base";
   /** The diner asked for a card and the café can actually take one. */
   const payingByCard =
-    payment === "choice" ? payOnline && cardReady : payment === "online" && cardReady;
+    setupOffered &&
+    (payment === "choice" ? payOnline && cardReady : payment === "online" && cardReady);
 
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -174,7 +180,11 @@ export function PickupDetails({
           </Field>
         </div>
 
-        {payment === "choice" ? (
+        {!setupOffered ? (
+          <p className="mt-5 rounded-xl bg-surface-50 px-3 py-2 text-xs leading-5 text-ink-600">
+            Pay at pickup — cash or card at the counter. The kitchen starts as soon as you order.
+          </p>
+        ) : payment === "choice" ? (
           <fieldset className="mt-5">
             <legend className="text-sm font-medium text-ink-800">How would you like to pay?</legend>
             <label
